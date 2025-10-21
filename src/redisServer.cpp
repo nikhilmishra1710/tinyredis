@@ -1,0 +1,123 @@
+#include <arpa/inet.h>
+#include <cstring>
+#include <fcntl.h>
+#include <iostream>
+#include <netinet/in.h>
+#include <string>
+#include <sys/socket.h>
+#include <sys/types.h>
+#include <unistd.h>
+#include <vector>
+#include "include/redisServer.hpp"
+
+RedisServer::RedisServer(int port_) : port(port_) {};
+
+
+void RedisServer::start() {
+  setup_server_socket();
+
+  fd_set read_fds;
+  int max_fd = server_fd;
+
+  std::vector<int> client_fds;
+
+  std::cout << "Server listening on port " << port << "...\n";
+
+  while (true) {
+    FD_ZERO(&read_fds);
+    FD_SET(server_fd, &read_fds);
+    for (int fd : client_fds)
+      FD_SET(fd, &read_fds);
+
+    int activity = select(max_fd + 1, &read_fds, nullptr, nullptr, nullptr);
+    if (activity < 0) {
+      std::cerr << "select() error\n";
+      continue;
+    }
+
+    // New client connection
+    if (FD_ISSET(server_fd, &read_fds)) {
+      int client_fd = accept_client();
+      if (client_fd >= 0) {
+        client_fds.push_back(client_fd);
+        max_fd = std::max(max_fd, client_fd);
+        std::cout << "New client connected: FD=" << client_fd << "\n";
+      }
+    }
+
+    // Handle existing clients
+    for (auto it = client_fds.begin(); it != client_fds.end();) {
+      int fd = *it;
+      if (FD_ISSET(fd, &read_fds)) {
+        if (!handle_client(fd)) {
+          std::cout << "Client disconnected: FD=" << fd << "\n";
+          close(fd);
+          it = client_fds.erase(it);
+          continue;
+        }
+      }
+      ++it;
+    }
+  }
+}
+
+void RedisServer::setup_server_socket() {
+  server_fd = socket(AF_INET, SOCK_STREAM, 0);
+  if (server_fd < 0) {
+    std::cerr << "Failed to create socket\n";
+    exit(1);
+  }
+
+  int reuse = 1;
+  setsockopt(server_fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
+
+  struct sockaddr_in server_addr{};
+  server_addr.sin_family = AF_INET;
+  server_addr.sin_addr.s_addr = INADDR_ANY;
+  server_addr.sin_port = htons(port);
+
+  if (bind(server_fd, (struct sockaddr *)&server_addr, sizeof(server_addr)) <
+      0) {
+    std::cerr << "Bind failed\n";
+    exit(1);
+  }
+
+  if (listen(server_fd, 5) < 0) {
+    std::cerr << "Listen failed\n";
+    exit(1);
+  }
+}
+
+int RedisServer::accept_client() {
+  struct sockaddr_in client_addr{};
+  socklen_t addr_len = sizeof(client_addr);
+  int client_fd = accept(server_fd, (struct sockaddr *)&client_addr, &addr_len);
+  if (client_fd < 0) {
+    std::cerr << "Accept failed\n";
+  }
+  return client_fd;
+}
+
+// Returns true if client still connected, false if disconnected
+bool RedisServer::handle_client(int client_fd) {
+  char buffer[1024] = {0};
+  int bytes = recv(client_fd, buffer, sizeof(buffer) - 1, 0);
+  if (bytes <= 0)
+    return false; // disconnected
+
+  buffer[bytes] = '\0';
+  std::string request(buffer);
+
+  std::cout << "Received from FD=" << client_fd << ": " << request;
+
+  // Simple PING handler
+  std::string response;
+  if (request.find("PING") != std::string::npos) {
+    response = "+PONG\r\n";
+  } else {
+    response = "-ERR unknown command\r\n";
+  }
+
+  send(client_fd, response.c_str(), response.size(), 0);
+  return true;
+}
