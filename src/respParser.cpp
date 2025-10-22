@@ -1,5 +1,4 @@
 #include "include/respParser.hpp"
-#include <iostream>
 #include <stdexcept>
 #include <string>
 
@@ -44,7 +43,6 @@ int RESPParser::parse_number(const std::string &input, size_t &pos) {
 
 std::vector<std::string> RESPParser::parse_resp(const std::string &input) {
   size_t pos = 0;
-  std::cout<<"Input parse resp: "<<input<<std::endl;
   return parse_array_internal(input, pos);
 }
 

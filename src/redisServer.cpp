@@ -150,7 +150,7 @@ bool RedisServer::handle_client(int client_fd) {
               std::chrono::milliseconds(std::stoi(request_array[4]) * 1000);
         } else if (option == "PX") {
           ttl_ms =
-              std::chrono::milliseconds(std::stoi(request_array[4]) * 1000);
+              std::chrono::milliseconds(std::stoi(request_array[4]));
         }
       }
       if (set(key, value, ttl_ms)) {
