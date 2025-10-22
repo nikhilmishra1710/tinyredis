@@ -42,5 +42,5 @@ private:
   int lpush(const std::string &key, const std::vector<std::string> &values);
   std::vector<std::string> lrange(const std::string &key, int start, int end);
   int llen(const std::string &key);
-  std::optional<std::string> lpop(const std::string &key);
+  std::optional<std::vector<std::string>> lpop(const std::string &key, int ele_to_pop);
 };

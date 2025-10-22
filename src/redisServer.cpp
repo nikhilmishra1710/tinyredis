@@ -231,14 +231,22 @@ bool RedisServer::handle_client(int client_fd) {
       response = RESPParser::number(llen(request_array[1]));
     }
   } else if (request_array[0] == "LPOP") {
-    if (request_array.size() != 2) {
+    if (request_array.size() != 2 && request_array.size() != 3) {
       response =
           RESPParser::error_string("Wrong number of arguments for command");
     } else {
-      if (auto val = lpop(request_array[1])) {
-        response = RESPParser::bulk_string(val.value());
+      if (request_array.size() == 2) {
+        if (auto val = lpop(request_array[1], 1)) {
+          response = RESPParser::bulk_string(val.value()[0]);
+        } else {
+          response = RESPParser::null_string();
+        }
       } else {
-        response = RESPParser::null_string();
+        if (auto val = lpop(request_array[1], std::stoi(request_array[2]))) {
+          response = RESPParser::array(val.value());
+        } else {
+          response = RESPParser::null_string();
+        }
       }
     }
   } else {
@@ -367,7 +375,8 @@ int RedisServer::llen(const std::string &key) {
   return vec.size();
 }
 
-std::optional<std::string> RedisServer::lpop(const std::string &key) {
+std::optional<std::vector<std::string>>
+RedisServer::lpop(const std::string &key, int ele_to_pop) {
   auto it = store.find(key);
   if (it == store.end())
     return std::nullopt;
@@ -380,7 +389,12 @@ std::optional<std::string> RedisServer::lpop(const std::string &key) {
   if (dq.empty())
     return std::nullopt;
 
-  std::string val = dq.front();
-  dq.pop_front();
-  return val;
+  std::vector<std::string> response;
+  std::string val;
+  for (int i = 0; i < ele_to_pop; i++) {
+    val = dq.front();
+    dq.pop_front();
+    response.push_back(val);
+  }
+  return response;
 }
