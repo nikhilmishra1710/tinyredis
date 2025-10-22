@@ -6,8 +6,10 @@
 class RESPParser {
 public:
   static std::string simple_string(std::string str);
+  static std::string null_string();
   static std::string bulk_string(std::string str);
   static std::string number(int num);
+  static std::string error_string(std::string str);
   static std::string array(const std::vector<std::string> &elements);
 
   static std::vector<std::string> parse_resp(const std::string &resp);

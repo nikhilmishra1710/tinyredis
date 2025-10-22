@@ -9,12 +9,20 @@ std::string RESPParser::simple_string(std::string str) {
   return "+" + str + CRLF;
 }
 
+std::string RESPParser::null_string() {
+    return "-1\r\n";
+}
+
 std::string RESPParser::bulk_string(std::string str) {
   return "$" + std::to_string(str.size()) + CRLF + str + CRLF;
 }
 
 std::string RESPParser::number(int num) {
   return ":" + std::to_string(num) + CRLF;
+}
+
+std::string RESPParser::error_string(std::string str) {
+    return "-ERR "+str+CRLF;
 }
 
 std::string RESPParser::array(const std::vector<std::string> &elements) {

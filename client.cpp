@@ -45,7 +45,14 @@ int main() {
   // send(sock_fd, message.c_str(), message.size(), 0);
 
   // Read response
-  std::vector<std::string> request = {"*1\r\n$4\r\nPING\r\n", "*1\r\n$4\r\nPING\r\n", "*2\r\n$4\r\nECHO\r\n$4\r\nhey\r\n"};
+  std::vector<std::string> request = {
+      "*1\r\n$4\r\nPING\r\n",
+      "*1\r\n$4\r\nPING\r\n",
+      "*2\r\n$4\r\nECHO\r\n$4\r\nhey\r\n",
+      "*3\r\n$3\r\nSET\r\n$3\r\nfoo\r\n$3\r\nbar\r\n",
+      "*2\r\n$3\r\nGET\r\n$3\r\nfoo\r\n",
+      "*2\r\n$3\r\nGET\r\n$3\r\nfo1\r\n"
+  };
   for (int i = 0; i < request.size(); i++) {
     send(sock_fd, request[i].c_str(), request[i].size(), 0);
     char buffer[1024] = {0};

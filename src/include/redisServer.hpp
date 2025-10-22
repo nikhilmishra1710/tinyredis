@@ -2,9 +2,12 @@
 #include <cstring>
 #include <fcntl.h>
 #include <netinet/in.h>
+#include <optional>
+#include <string>
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
+#include <unordered_map>
 
 class RedisServer {
 public:
@@ -14,9 +17,15 @@ public:
 private:
   int port;
   int server_fd;
+  std::unordered_map<std::string, std::string> store;
 
   void setup_server_socket();
   int accept_client();
+  
   // Returns true if client still connected, false if disconnected
   bool handle_client(int client_fd);
+
+  //Store functions
+  bool set(const std::string &key, const std::string &value);
+  std::optional<std::string> get(std::string key);
 };

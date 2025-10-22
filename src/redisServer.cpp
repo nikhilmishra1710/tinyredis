@@ -117,11 +117,11 @@ bool RedisServer::handle_client(int client_fd) {
     throw std::runtime_error("Malformed request");
   if (request_array[0] == "PING") {
     if (request_array.size() > 1) {
-      if (request_array.size() > 2) {
-        response = RESPParser::array(std::vector<std::string>(
-            request_array.begin() + 1, request_array.end()));
-      } else {
+      if (request_array.size() == 2) {
         response = RESPParser::bulk_string(request_array[1]);
+      } else {
+        response =
+            RESPParser::error_string("Wrong number of arguments for command");
       }
     } else {
       response = RESPParser::simple_string("PONG");
@@ -130,8 +130,30 @@ bool RedisServer::handle_client(int client_fd) {
     if (request_array.size() == 2) {
       response = RESPParser::bulk_string(request_array[1]);
     } else {
-      response = RESPParser::array(std::vector<std::string>(
-          request_array.begin() + 1, request_array.end()));
+      response =
+          RESPParser::error_string("Wrong number of arguments for command");
+    }
+  } else if (request_array[0] == "SET") {
+    if (request_array.size() > 3) {
+      response =
+          RESPParser::error_string("Wrong number of arguments for command");
+    } else {
+      if (set(request_array[1], request_array[2])) {
+        response = RESPParser::simple_string("OK");
+      } else {
+        response = RESPParser::error_string("Unable to set value");
+      }
+    }
+  } else if (request_array[0] == "GET") {
+    if (request_array.size() > 2) {
+      response =
+          RESPParser::error_string("Wrong number of arguments for command");
+    } else {
+      if (auto val = get(request_array[1])) {
+        response = RESPParser::bulk_string(val.value());
+      } else {
+        response = RESPParser::null_string();
+      }
     }
   } else {
     response = "-ERR unknown command\r\n";
@@ -139,4 +161,22 @@ bool RedisServer::handle_client(int client_fd) {
 
   send(client_fd, response.c_str(), response.size(), 0);
   return true;
+}
+
+bool RedisServer::set(const std::string &key, const std::string &value) {
+  try {
+    store[key] = value;
+    return true;
+  } catch (const std::exception &e) {
+    // You can log the error here if you want
+    std::cerr << "Error in set(): " << e.what() << "\n";
+    return false;
+  }
+}
+
+std::optional<std::string> RedisServer::get(std::string key) {
+  auto it = store.find(key);
+  if (it != store.end())
+    return it->second;
+  return std::nullopt;
 }
