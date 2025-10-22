@@ -191,6 +191,16 @@ bool RedisServer::handle_client(int client_fd) {
         response = RESPParser::number(resp);
       }
     }
+  } else if (request_array[0] == "LRANGE") {
+    if (request_array.size() != 4) {
+      response =
+          RESPParser::error_string("Wrong number of arguments for command");
+    } else {
+      int start = std::stoi(request_array[2]);
+      int end = std::stoi(request_array[3]);
+
+      response = RESPParser::array(lrange(request_array[1], start, end));
+    }
   } else {
     response = "-ERR unknown command\r\n";
   }
@@ -239,14 +249,14 @@ std::optional<std::string> RedisServer::get(std::string key) {
 int RedisServer::rpush(const std::string &key,
                        const std::vector<std::string> &values) {
   try {
-    StoreValue& entry = store[key]; // default-constructs Entry if missing
+    StoreValue &entry = store[key]; // default-constructs Entry if missing
 
     // Convert to list if not already a list
     if (!std::holds_alternative<std::vector<std::string>>(entry.value)) {
-        entry.value = std::vector<std::string>{};
+      entry.value = std::vector<std::string>{};
     }
 
-    auto& vec = std::get<std::vector<std::string>>(entry.value);
+    auto &vec = std::get<std::vector<std::string>>(entry.value);
     vec.insert(vec.end(), values.begin(), values.end());
 
     return vec.size();
@@ -254,4 +264,27 @@ int RedisServer::rpush(const std::string &key,
     std::cerr << "Error Occured in RPUSH: " << e.what() << std::endl;
     return -1;
   }
+}
+
+std::vector<std::string> RedisServer::lrange(const std::string &key, int start,
+                                             int end) {
+  StoreValue &entry = store[key];
+  std::vector<std::string> response;
+  if (!std::holds_alternative<std::vector<std::string>>(entry.value)) {
+    return response;
+  }
+
+  std::vector<std::string> value =
+      std::get<std::vector<std::string>>(entry.value);
+  if (start >= value.size())
+    return response;
+  if (end >= value.size())
+    end = value.size() - 1;
+  if (start > end)
+    return response;
+  for (int i = start; i < end + 1; i++) {
+    response.push_back(value[i]);
+  }
+
+  return response;
 }

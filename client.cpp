@@ -57,6 +57,9 @@ int main() {
       "*2\r\n$3\r\nGET\r\n$3\r\nfo1\r\n",
       "*3\r\n$5\r\nRPUSH\r\n$8\r\nlist_key\r\n$4\r\nfoo1\r\n",
       "*3\r\n$5\r\nRPUSH\r\n$8\r\nlist_key\r\n$4\r\nfoo2\r\n",
+      "*4\r\n$6\r\nLRANGE\r\n$8\r\nlist_key\r\n$1\r\n0\r\n$1\r\n2",
+      "*4\r\n$6\r\nLRANGE\r\n$8\r\nlist_key\r\n$1\r\n4\r\n$1\r\n2",
+      "*4\r\n$6\r\nLRANGE\r\n$8\r\nlist_key\r\n$1\r\n0\r\n$1\r\n10"
   };
   for (int i = 0; i < request.size(); i++) {
     send(sock_fd, request[i].c_str(), request[i].size(), 0);
