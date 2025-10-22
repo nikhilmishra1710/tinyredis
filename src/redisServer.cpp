@@ -12,6 +12,7 @@
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
+#include <variant>
 #include <vector>
 
 RedisServer::RedisServer(int port_) : port(port_) {};
@@ -149,8 +150,7 @@ bool RedisServer::handle_client(int client_fd) {
           ttl_ms =
               std::chrono::milliseconds(std::stoi(request_array[4]) * 1000);
         } else if (option == "PX") {
-          ttl_ms =
-              std::chrono::milliseconds(std::stoi(request_array[4]));
+          ttl_ms = std::chrono::milliseconds(std::stoi(request_array[4]));
         }
       }
       if (set(key, value, ttl_ms)) {
@@ -168,6 +168,27 @@ bool RedisServer::handle_client(int client_fd) {
         response = RESPParser::bulk_string(val.value());
       } else {
         response = RESPParser::null_string();
+      }
+    }
+  } else if (request_array[0] == "RPUSH") {
+    if (request_array.size() < 3) {
+      response =
+          RESPParser::error_string("Wrong number of arguments for command");
+    } else {
+      int resp;
+      if (request_array.size() == 3) {
+        resp =
+            rpush(request_array[1], std::vector<std::string>{request_array[2]});
+      } else {
+        resp = rpush(request_array[1],
+                     std::vector<std::string>(request_array.begin() + 2,
+                                              request_array.end()));
+      }
+      if (resp == -1) {
+        response =
+            RESPParser::error_string("Some Error occured in the RPUSH command");
+      } else {
+        response = RESPParser::number(resp);
       }
     }
   } else {
@@ -209,5 +230,28 @@ std::optional<std::string> RedisServer::get(std::string key) {
     return std::nullopt;
   }
 
-  return entry.value;
+  if (std::holds_alternative<std::string>(entry.value))
+    return std::get<std::string>(entry.value);
+  else
+    return std::nullopt;
+}
+
+int RedisServer::rpush(const std::string &key,
+                       const std::vector<std::string> &values) {
+  try {
+    StoreValue& entry = store[key]; // default-constructs Entry if missing
+
+    // Convert to list if not already a list
+    if (!std::holds_alternative<std::vector<std::string>>(entry.value)) {
+        entry.value = std::vector<std::string>{};
+    }
+
+    auto& vec = std::get<std::vector<std::string>>(entry.value);
+    vec.insert(vec.end(), values.begin(), values.end());
+
+    return vec.size();
+  } catch (const std::exception &e) {
+    std::cerr << "Error Occured in RPUSH: " << e.what() << std::endl;
+    return -1;
+  }
 }

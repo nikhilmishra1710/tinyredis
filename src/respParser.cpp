@@ -1,4 +1,5 @@
 #include "include/respParser.hpp"
+#include <iostream>
 #include <stdexcept>
 #include <string>
 
@@ -8,9 +9,7 @@ std::string RESPParser::simple_string(std::string str) {
   return "+" + str + CRLF;
 }
 
-std::string RESPParser::null_string() {
-    return "$-1\r\n";
-}
+std::string RESPParser::null_string() { return "$-1\r\n"; }
 
 std::string RESPParser::bulk_string(std::string str) {
   return "$" + std::to_string(str.size()) + CRLF + str + CRLF;
@@ -21,7 +20,7 @@ std::string RESPParser::number(int num) {
 }
 
 std::string RESPParser::error_string(std::string str) {
-    return "-ERR "+str+CRLF;
+  return "-ERR " + str + CRLF;
 }
 
 std::string RESPParser::array(const std::vector<std::string> &elements) {
@@ -48,11 +47,14 @@ std::vector<std::string> RESPParser::parse_resp(const std::string &input) {
 
 std::string RESPParser::parse_bulk_string(const std::string &input,
                                           size_t &pos) {
-  if (input[pos] != '$')
+  if (input[pos] != '$') {
+    std::cout << "input[" << pos << "]: " << input[pos] << std::endl;
     throw std::runtime_error("Expected $ for bulk string");
+  }
   ++pos;
   int len = parse_number(input, pos);
   std::string s = input.substr(pos, len);
+  std::cout<<"len: "<<len<<" s: "<<s<<std::endl;
   pos += len + 2;
   return s;
 }

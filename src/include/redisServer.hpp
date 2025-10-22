@@ -9,9 +9,11 @@
 #include <sys/types.h>
 #include <unistd.h>
 #include <unordered_map>
+#include <variant>
+#include <vector>
 
 struct StoreValue {
-  std::optional<std::string> value;
+  std::variant<std::string, std::vector<std::string>> value;
   std::optional<std::chrono::steady_clock::time_point> ttl_ms;
 };
 
@@ -27,11 +29,13 @@ private:
 
   void setup_server_socket();
   int accept_client();
-  
+
   // Returns true if client still connected, false if disconnected
   bool handle_client(int client_fd);
 
-  //Store functions
-  bool set(const std::string &key, const std::string &value, std::chrono::milliseconds ttl_ms);
+  // Store functions
+  bool set(const std::string &key, const std::string &value,
+           std::chrono::milliseconds ttl_ms);
   std::optional<std::string> get(std::string key);
+  int rpush(const std::string &key, const std::vector<std::string> &value);
 };
