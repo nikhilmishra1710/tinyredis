@@ -6,6 +6,7 @@
 #include <string>
 #include <sys/socket.h>
 #include <sys/types.h>
+#include <thread>
 #include <unistd.h>
 #include <vector>
 
@@ -51,7 +52,9 @@ int main() {
       "*2\r\n$4\r\nECHO\r\n$4\r\nhey\r\n",
       "*3\r\n$3\r\nSET\r\n$3\r\nfoo\r\n$3\r\nbar\r\n",
       "*2\r\n$3\r\nGET\r\n$3\r\nfoo\r\n",
-      "*2\r\n$3\r\nGET\r\n$3\r\nfo1\r\n"
+      "*5\r\n$3\r\nSET\r\n$3\r\nfo1\r\n$3\r\nbar\r\n$2\r\nEX\r\n$1\r\n2\r\n",
+      "*2\r\n$3\r\nGET\r\n$3\r\nfo1\r\n",
+      "*2\r\n$3\r\nGET\r\n$3\r\nfo1\r\n",
   };
   for (int i = 0; i < request.size(); i++) {
     send(sock_fd, request[i].c_str(), request[i].size(), 0);
@@ -63,6 +66,10 @@ int main() {
     } else {
       std::cerr << "No response from server\n";
     }
+    if (i==6) {
+      std::this_thread::sleep_for(std::chrono::seconds(2));
+    }
+
   }
 
   close(sock_fd);

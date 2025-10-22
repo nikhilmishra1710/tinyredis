@@ -1,6 +1,8 @@
 #include "include/redisServer.hpp"
 #include "include/respParser.hpp"
 #include <arpa/inet.h>
+#include <cerrno>
+#include <chrono>
 #include <cstring>
 #include <fcntl.h>
 #include <iostream>
@@ -134,11 +136,24 @@ bool RedisServer::handle_client(int client_fd) {
           RESPParser::error_string("Wrong number of arguments for command");
     }
   } else if (request_array[0] == "SET") {
-    if (request_array.size() > 3) {
+    if (request_array.size() != 3 && request_array.size() != 5) {
       response =
           RESPParser::error_string("Wrong number of arguments for command");
     } else {
-      if (set(request_array[1], request_array[2])) {
+      std::string key = request_array[1];
+      std::string value = request_array[2];
+      std::chrono::milliseconds ttl_ms{-1};
+      if (request_array.size() == 5) {
+        std::string option = request_array[3];
+        if (option == "EX") {
+          ttl_ms =
+              std::chrono::milliseconds(std::stoi(request_array[4]) * 1000);
+        } else if (option == "PX") {
+          ttl_ms =
+              std::chrono::milliseconds(std::stoi(request_array[4]) * 1000);
+        }
+      }
+      if (set(key, value, ttl_ms)) {
         response = RESPParser::simple_string("OK");
       } else {
         response = RESPParser::error_string("Unable to set value");
@@ -163,9 +178,17 @@ bool RedisServer::handle_client(int client_fd) {
   return true;
 }
 
-bool RedisServer::set(const std::string &key, const std::string &value) {
+bool RedisServer::set(const std::string &key, const std::string &value,
+                      std::chrono::milliseconds ttl_ms) {
   try {
-    store[key] = value;
+    StoreValue entity;
+    entity.value = value;
+    if (ttl_ms.count() > 0) {
+      entity.ttl_ms = std::chrono::steady_clock::now() + ttl_ms;
+    } else {
+      entity.ttl_ms = std::nullopt;
+    }
+    store[key] = entity;
     return true;
   } catch (const std::exception &e) {
     // You can log the error here if you want
@@ -176,7 +199,15 @@ bool RedisServer::set(const std::string &key, const std::string &value) {
 
 std::optional<std::string> RedisServer::get(std::string key) {
   auto it = store.find(key);
-  if (it != store.end())
-    return it->second;
-  return std::nullopt;
+  if (it == store.end())
+    return std::nullopt;
+
+  auto &entry = it->second;
+  if (entry.ttl_ms && std::chrono::steady_clock::now() > *entry.ttl_ms) {
+    // Expired
+    store.erase(it);
+    return std::nullopt;
+  }
+
+  return entry.value;
 }

@@ -1,4 +1,5 @@
 #include <arpa/inet.h>
+#include <chrono>
 #include <cstring>
 #include <fcntl.h>
 #include <netinet/in.h>
@@ -9,6 +10,11 @@
 #include <unistd.h>
 #include <unordered_map>
 
+struct StoreValue {
+  std::optional<std::string> value;
+  std::optional<std::chrono::steady_clock::time_point> ttl_ms;
+};
+
 class RedisServer {
 public:
   RedisServer(int port);
@@ -17,7 +23,7 @@ public:
 private:
   int port;
   int server_fd;
-  std::unordered_map<std::string, std::string> store;
+  std::unordered_map<std::string, StoreValue> store;
 
   void setup_server_socket();
   int accept_client();
@@ -26,6 +32,6 @@ private:
   bool handle_client(int client_fd);
 
   //Store functions
-  bool set(const std::string &key, const std::string &value);
+  bool set(const std::string &key, const std::string &value, std::chrono::milliseconds ttl_ms);
   std::optional<std::string> get(std::string key);
 };
