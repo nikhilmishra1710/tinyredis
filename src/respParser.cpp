@@ -10,7 +10,7 @@ std::string RESPParser::simple_string(std::string str) {
 }
 
 std::string RESPParser::null_string() {
-    return "-1\r\n";
+    return "$-1\r\n";
 }
 
 std::string RESPParser::bulk_string(std::string str) {
