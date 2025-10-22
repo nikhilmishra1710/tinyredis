@@ -1,5 +1,6 @@
 #include "include/redisServer.hpp"
 #include "include/respParser.hpp"
+#include <algorithm>
 #include <arpa/inet.h>
 #include <cerrno>
 #include <chrono>
@@ -191,6 +192,27 @@ bool RedisServer::handle_client(int client_fd) {
         response = RESPParser::number(resp);
       }
     }
+  } else if (request_array[0] == "LPUSH") {
+    if (request_array.size() < 3) {
+      response =
+          RESPParser::error_string("Wrong number of arguments for command");
+    } else {
+      int resp;
+      if (request_array.size() == 3) {
+        resp =
+            lpush(request_array[1], std::vector<std::string>{request_array[2]});
+      } else {
+        resp = lpush(request_array[1],
+                     std::vector<std::string>(request_array.begin() + 2,
+                                              request_array.end()));
+      }
+      if (resp == -1) {
+        response =
+            RESPParser::error_string("Some Error occured in the RPUSH command");
+      } else {
+        response = RESPParser::number(resp);
+      }
+    }
   } else if (request_array[0] == "LRANGE") {
     if (request_array.size() != 4) {
       response =
@@ -266,6 +288,26 @@ int RedisServer::rpush(const std::string &key,
   }
 }
 
+int RedisServer::lpush(const std::string &key,
+                       const std::vector<std::string> &values) {
+  try {
+    StoreValue &entry = store[key]; // default-constructs Entry if missing
+
+    // Convert to list if not already a list
+    if (!std::holds_alternative<std::vector<std::string>>(entry.value)) {
+      entry.value = std::vector<std::string>{};
+    }
+
+    auto &vec = std::get<std::vector<std::string>>(entry.value);
+    vec.insert(vec.end(), values.rbegin(), values.rend());
+
+    return vec.size();
+  } catch (const std::exception &e) {
+    std::cerr << "Error Occured in RPUSH: " << e.what() << std::endl;
+    return -1;
+  }
+}
+
 std::vector<std::string> RedisServer::lrange(const std::string &key, int start,
                                              int end) {
   StoreValue &entry = store[key];
@@ -278,16 +320,8 @@ std::vector<std::string> RedisServer::lrange(const std::string &key, int start,
       std::get<std::vector<std::string>>(entry.value);
   std::cout << "start: " << start << " end: " << end
             << " size: " << value.size() << std::endl;
-  if (start < 0) {
-    start += value.size();
-    if (start < 0)
-      start = 0;
-  }
-  if (end < 0) {
-    end += value.size();
-    if (end < 0)
-      end = 0;
-  }
+  start = (start >= 0) ? start : std::max(0, (int)(start + value.size()));
+  end = (end >= 0) ? end : std::max(0, (int)(end + value.size()));
   std::cout << "start: " << start << " end: " << end << std::endl;
   if (start >= value.size())
     return response;

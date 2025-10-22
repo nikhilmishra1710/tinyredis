@@ -38,5 +38,6 @@ private:
            std::chrono::milliseconds ttl_ms);
   std::optional<std::string> get(std::string key);
   int rpush(const std::string &key, const std::vector<std::string> &value);
+  int lpush(const std::string &key, const std::vector<std::string> &values);
   std::vector<std::string> lrange(const std::string &key, int start, int end);
 };
