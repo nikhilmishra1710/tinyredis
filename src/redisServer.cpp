@@ -299,7 +299,7 @@ int RedisServer::lpush(const std::string &key,
     }
 
     auto &vec = std::get<std::vector<std::string>>(entry.value);
-    vec.insert(vec.end(), values.rbegin(), values.rend());
+    vec.insert(vec.begin(), values.rbegin(), values.rend());
 
     return vec.size();
   } catch (const std::exception &e) {
