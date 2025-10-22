@@ -223,6 +223,13 @@ bool RedisServer::handle_client(int client_fd) {
 
       response = RESPParser::array(lrange(request_array[1], start, end));
     }
+  } else if (request_array[0] == "LLEN") {
+    if (request_array.size() != 2) {
+      response =
+          RESPParser::error_string("Wrong number of arguments for command");
+    }else {
+      response = RESPParser::number(llen(request_array[1]));
+    }
   } else {
     response = "-ERR unknown command\r\n";
   }
@@ -334,4 +341,14 @@ std::vector<std::string> RedisServer::lrange(const std::string &key, int start,
   }
 
   return response;
+}
+
+int RedisServer::llen(const std::string& key) {
+  StoreValue &entry = store[key];
+  if(!std::holds_alternative<std::vector<std::string>>(entry.value)){
+    return 0;
+  }
+
+  auto &vec = std::get<std::vector<std::string>>(entry.value);
+  return vec.size();
 }

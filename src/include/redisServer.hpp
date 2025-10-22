@@ -40,4 +40,5 @@ private:
   int rpush(const std::string &key, const std::vector<std::string> &value);
   int lpush(const std::string &key, const std::vector<std::string> &values);
   std::vector<std::string> lrange(const std::string &key, int start, int end);
+  int llen(const std::string& key);
 };
