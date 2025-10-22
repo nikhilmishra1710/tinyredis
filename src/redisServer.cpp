@@ -318,9 +318,8 @@ int RedisServer::lpush(const std::string &key,
     }
 
     auto &dq = std::get<std::deque<std::string>>(entry.value);
-    for (auto it = values.rbegin(); it != values.rend(); ++it) {
-      dq.push_back(*it);
-      std::cout<<"val: "<<*it<<std::endl;
+    for (auto it = values.begin(); it != values.end(); ++it) {
+      dq.push_front(*it);
     }
 
     return dq.size();
