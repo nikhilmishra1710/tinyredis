@@ -235,7 +235,7 @@ bool RedisServer::handle_client(int client_fd) {
       response =
           RESPParser::error_string("Wrong number of arguments for command");
     } else {
-      if(auto val = lpop(request_array[1])) {
+      if (auto val = lpop(request_array[1])) {
         response = RESPParser::bulk_string(val.value());
       } else {
         response = RESPParser::null_string();
@@ -318,12 +318,14 @@ int RedisServer::lpush(const std::string &key,
     }
 
     auto &dq = std::get<std::deque<std::string>>(entry.value);
-    for (auto it = values.rbegin(); it != values.rend(); ++it)
-      dq.push_front(*it);
+    for (auto it = values.rbegin(); it != values.rend(); ++it) {
+      dq.push_back(*it);
+      std::cout<<"val: "<<*it<<std::endl;
+    }
 
     return dq.size();
   } catch (const std::exception &e) {
-    std::cerr << "Error Occured in RPUSH: " << e.what() << std::endl;
+    std::cerr << "Error Occured in LPUSH: " << e.what() << std::endl;
     return -1;
   }
 }
