@@ -227,8 +227,19 @@ bool RedisServer::handle_client(int client_fd) {
     if (request_array.size() != 2) {
       response =
           RESPParser::error_string("Wrong number of arguments for command");
-    }else {
+    } else {
       response = RESPParser::number(llen(request_array[1]));
+    }
+  } else if (request_array[0] == "LPOP") {
+    if (request_array.size() != 2) {
+      response =
+          RESPParser::error_string("Wrong number of arguments for command");
+    } else {
+      if(auto val = lpop(request_array[1])) {
+        response = RESPParser::bulk_string(val.value());
+      } else {
+        response = RESPParser::null_string();
+      }
     }
   } else {
     response = "-ERR unknown command\r\n";
@@ -281,14 +292,15 @@ int RedisServer::rpush(const std::string &key,
     StoreValue &entry = store[key]; // default-constructs Entry if missing
 
     // Convert to list if not already a list
-    if (!std::holds_alternative<std::vector<std::string>>(entry.value)) {
-      entry.value = std::vector<std::string>{};
+    if (!std::holds_alternative<std::deque<std::string>>(entry.value)) {
+      entry.value = std::deque<std::string>{};
     }
 
-    auto &vec = std::get<std::vector<std::string>>(entry.value);
-    vec.insert(vec.end(), values.begin(), values.end());
+    auto &dq = std::get<std::deque<std::string>>(entry.value);
+    for (const auto &v : values)
+      dq.push_back(v);
 
-    return vec.size();
+    return dq.size();
   } catch (const std::exception &e) {
     std::cerr << "Error Occured in RPUSH: " << e.what() << std::endl;
     return -1;
@@ -301,14 +313,15 @@ int RedisServer::lpush(const std::string &key,
     StoreValue &entry = store[key]; // default-constructs Entry if missing
 
     // Convert to list if not already a list
-    if (!std::holds_alternative<std::vector<std::string>>(entry.value)) {
-      entry.value = std::vector<std::string>{};
+    if (!std::holds_alternative<std::deque<std::string>>(entry.value)) {
+      entry.value = std::deque<std::string>{};
     }
 
-    auto &vec = std::get<std::vector<std::string>>(entry.value);
-    vec.insert(vec.begin(), values.rbegin(), values.rend());
+    auto &dq = std::get<std::deque<std::string>>(entry.value);
+    for (auto it = values.rbegin(); it != values.rend(); ++it)
+      dq.push_front(*it);
 
-    return vec.size();
+    return dq.size();
   } catch (const std::exception &e) {
     std::cerr << "Error Occured in RPUSH: " << e.what() << std::endl;
     return -1;
@@ -319,12 +332,12 @@ std::vector<std::string> RedisServer::lrange(const std::string &key, int start,
                                              int end) {
   StoreValue &entry = store[key];
   std::vector<std::string> response;
-  if (!std::holds_alternative<std::vector<std::string>>(entry.value)) {
+  if (!std::holds_alternative<std::deque<std::string>>(entry.value)) {
     return response;
   }
 
-  std::vector<std::string> value =
-      std::get<std::vector<std::string>>(entry.value);
+  std::deque<std::string> value =
+      std::get<std::deque<std::string>>(entry.value);
   std::cout << "start: " << start << " end: " << end
             << " size: " << value.size() << std::endl;
   start = (start >= 0) ? start : std::max(0, (int)(start + value.size()));
@@ -343,12 +356,30 @@ std::vector<std::string> RedisServer::lrange(const std::string &key, int start,
   return response;
 }
 
-int RedisServer::llen(const std::string& key) {
+int RedisServer::llen(const std::string &key) {
   StoreValue &entry = store[key];
-  if(!std::holds_alternative<std::vector<std::string>>(entry.value)){
+  if (!std::holds_alternative<std::deque<std::string>>(entry.value)) {
     return 0;
   }
 
-  auto &vec = std::get<std::vector<std::string>>(entry.value);
+  auto &vec = std::get<std::deque<std::string>>(entry.value);
   return vec.size();
+}
+
+std::optional<std::string> RedisServer::lpop(const std::string &key) {
+  auto it = store.find(key);
+  if (it == store.end())
+    return std::nullopt;
+
+  auto &entry = it->second;
+  if (!std::holds_alternative<std::deque<std::string>>(entry.value))
+    return std::nullopt;
+
+  auto &dq = std::get<std::deque<std::string>>(entry.value);
+  if (dq.empty())
+    return std::nullopt;
+
+  std::string val = dq.front();
+  dq.pop_front();
+  return val;
 }

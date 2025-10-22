@@ -1,6 +1,7 @@
 #include <arpa/inet.h>
 #include <chrono>
 #include <cstring>
+#include <deque>
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <optional>
@@ -13,7 +14,7 @@
 #include <vector>
 
 struct StoreValue {
-  std::variant<std::string, std::vector<std::string>> value;
+  std::variant<std::string, std::deque<std::string>> value;
   std::optional<std::chrono::steady_clock::time_point> ttl_ms;
 };
 
@@ -40,5 +41,6 @@ private:
   int rpush(const std::string &key, const std::vector<std::string> &value);
   int lpush(const std::string &key, const std::vector<std::string> &values);
   std::vector<std::string> lrange(const std::string &key, int start, int end);
-  int llen(const std::string& key);
+  int llen(const std::string &key);
+  std::optional<std::string> lpop(const std::string &key);
 };
