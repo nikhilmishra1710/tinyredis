@@ -276,8 +276,19 @@ std::vector<std::string> RedisServer::lrange(const std::string &key, int start,
 
   std::vector<std::string> value =
       std::get<std::vector<std::string>>(entry.value);
-  start = start >= 0 ? start : start + value.size() > 0 ? start + value.size() : 0;
-  end = end >= 0 ? end : end + value.size() > 0 ? end + value.size() : 0;
+  std::cout << "start: " << start << " end: " << end
+            << " size: " << value.size() << std::endl;
+  if (start < 0) {
+    start += value.size();
+    if (start < 0)
+      start = 0;
+  }
+  if (end < 0) {
+    end += value.size();
+    if (end < 0)
+      end = 0;
+  }
+  std::cout << "start: " << start << " end: " << end << std::endl;
   if (start >= value.size())
     return response;
   if (end >= value.size())
