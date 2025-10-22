@@ -7,6 +7,7 @@
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
+#include <vector>
 
 int main() {
   // Flush after every std::cout / std::cerr
@@ -44,9 +45,9 @@ int main() {
   // send(sock_fd, message.c_str(), message.size(), 0);
 
   // Read response
-  std::string request("*1\r\n$4\r\nPING\r\n");
-  for (int i = 0; i < 2; i++) {
-    send(sock_fd, request.c_str(), request.size(), 0);
+  std::vector<std::string> request = {"*1\r\n$4\r\nPING\r\n", "*1\r\n$4\r\nPING\r\n", "*2\r\n$4\r\nECHO\r\n$4\r\nhey\r\n"};
+  for (int i = 0; i < request.size(); i++) {
+    send(sock_fd, request[i].c_str(), request[i].size(), 0);
     char buffer[1024] = {0};
     int bytes_received = recv(sock_fd, buffer, sizeof(buffer) - 1, 0);
     if (bytes_received > 0) {

@@ -1,0 +1,22 @@
+#ifndef RESP_PARSER_H
+#define RESP_PARSER_H
+
+#include <string>
+#include <vector>
+class RESPParser {
+public:
+  static std::string simple_string(std::string str);
+  static std::string bulk_string(std::string str);
+  static std::string number(int num);
+  static std::string array(const std::vector<std::string> &elements);
+
+  static std::vector<std::string> parse_resp(const std::string &resp);
+
+private:
+  static int parse_number(const std::string &input, size_t &pos);
+  static std::string parse_bulk_string(const std::string &input, size_t &pos);
+  static std::vector<std::string> parse_array_internal(const std::string &input,
+                                                       size_t &pos);
+};
+
+#endif

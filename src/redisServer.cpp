@@ -1,17 +1,18 @@
+#include "include/redisServer.hpp"
+#include "include/respParser.hpp"
 #include <arpa/inet.h>
 #include <cstring>
 #include <fcntl.h>
 #include <iostream>
 #include <netinet/in.h>
+#include <stdexcept>
 #include <string>
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
 #include <vector>
-#include "include/redisServer.hpp"
 
 RedisServer::RedisServer(int port_) : port(port_) {};
-
 
 void RedisServer::start() {
   setup_server_socket();
@@ -110,10 +111,28 @@ bool RedisServer::handle_client(int client_fd) {
 
   std::cout << "Received from FD=" << client_fd << ": " << request;
 
-  // Simple PING handler
   std::string response;
-  if (request.find("PING") != std::string::npos) {
-    response = "+PONG\r\n";
+  std::vector<std::string> request_array = RESPParser::parse_resp(request);
+  if (request_array.size() <= 0)
+    throw std::runtime_error("Malformed request");
+  if (request_array[0] == "PING") {
+    if (request_array.size() > 1) {
+      if (request_array.size() > 2) {
+        response = RESPParser::array(std::vector<std::string>(
+            request_array.begin() + 1, request_array.end()));
+      } else {
+        response = RESPParser::bulk_string(request_array[1]);
+      }
+    } else {
+      response = RESPParser::simple_string("PONG");
+    }
+  } else if (request_array[0] == "ECHO") {
+    if (request_array.size() == 2) {
+      response = RESPParser::bulk_string(request_array[1]);
+    } else {
+      response = RESPParser::array(std::vector<std::string>(
+          request_array.begin() + 1, request_array.end()));
+    }
   } else {
     response = "-ERR unknown command\r\n";
   }
