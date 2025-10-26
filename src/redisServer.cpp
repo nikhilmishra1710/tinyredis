@@ -331,7 +331,7 @@ void RedisServer::check_blocked_clients(int client_fd, const std::string &key) {
   if (auto val = redisStore.lpop(key, 1)) {
     LOG_INFO("BLPOP woke client: ", state.client_fd, " key: ", key,
              " value: ", val.value()[0]);
-    wait_response = RESPParser::bulk_string(val.value()[0]);
+    wait_response = RESPParser::array({key, val.value()[0]});
   }
   send(state.client_fd, wait_response.c_str(), wait_response.size(), 0);
   client_state.erase(state.client_fd);
