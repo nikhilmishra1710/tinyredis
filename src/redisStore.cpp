@@ -95,14 +95,11 @@ int RedisStore::lpush(const std::string &key,
   try {
     LOG_INFO("LPUSH key: ", key, " values: ", values.size());
     std::unique_lock<std::shared_mutex> write_lock(store_lock);
-    std::shared_ptr<RedisValue> value =
-        store[key]; // default-constructs Entry if missing
-    std::shared_ptr<ListValue> entry;
+    std::shared_ptr<ListValue> entry = std::dynamic_pointer_cast<ListValue>(store[key]);
     // Convert to list if not already a list
     if (!entry || entry->type() != "list") {
       entry = std::make_shared<ListValue>();
-    } else {
-      entry = std::dynamic_pointer_cast<ListValue>(value);
+      store[key] = entry;
     }
 
     auto &dq = entry->elements;
