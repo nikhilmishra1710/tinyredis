@@ -10,8 +10,11 @@
 #include <unistd.h>
 #include <vector>
 
-int main() {
+int main(int argc, char *argv[]) {
   // Flush after every std::cout / std::cerr
+  if (argc != 2) {
+    std::cerr << "Check argc" << std::endl;
+  }
   std::cout << std::unitbuf;
   std::cerr << std::unitbuf;
 
@@ -47,42 +50,22 @@ int main() {
 
   // Read response
   std::vector<std::string> request = {
-      "*1\r\n$4\r\nPING\r\n",
-      "*1\r\n$4\r\nPING\r\n",
-      "*2\r\n$4\r\nECHO\r\n$4\r\nhey\r\n",
-      "*3\r\n$3\r\nSET\r\n$3\r\nfoo\r\n$3\r\nbar\r\n",
-      "*2\r\n$3\r\nGET\r\n$3\r\nfoo\r\n",
-      "*5\r\n$3\r\nSET\r\n$3\r\nfo1\r\n$3\r\nbar\r\n$2\r\nEX\r\n$1\r\n2\r\n",
-      "*2\r\n$3\r\nGET\r\n$3\r\nfo1\r\n",
-      "*2\r\n$3\r\nGET\r\n$3\r\nfo1\r\n",
-      "*3\r\n$5\r\nRPUSH\r\n$8\r\nlist_key\r\n$4\r\nfoo1\r\n",
-      "*5\r\n$5\r\nRPUSH\r\n$8\r\nlist_key\r\n$4\r\nfoo2\r\n$4\r\nfoo3\r\n$4\r\nfoo4\r\n",
-      "*4\r\n$6\r\nLRANGE\r\n$8\r\nlist_key\r\n$1\r\n0\r\n$1\r\n2",
-      "*4\r\n$6\r\nLRANGE\r\n$8\r\nlist_key\r\n$1\r\n4\r\n$1\r\n2",
-      "*4\r\n$6\r\nLRANGE\r\n$8\r\nlist_key\r\n$1\r\n0\r\n$2\r\n10",
-      "*4\r\n$6\r\nLRANGE\r\n$8\r\nlist_key\r\n$2\r\n-9\r\n$2\r\n-1",
-      "*5\r\n$5\r\nLPUSH\r\n$9\r\nlist_key2\r\n$4\r\nfoo2\r\n$4\r\nfoo3\r\n$4\r\nfoo4\r\n",
-      "*4\r\n$6\r\nLRANGE\r\n$9\r\nlist_key2\r\n$2\r\n-9\r\n$2\r\n-1",
-      "*2\r\n$4\r\nLLEN\r\n$9\r\nlist_key2\r\n",
-      "*2\r\n$4\r\nLLEN\r\n$9\r\nlist_key3\r\n",
-      "*3\r\n$4\r\nLPOP\r\n$9\r\nlist_key2\r\n$1\r\n2\r\n",
-      "*2\r\n$4\r\nLPOP\r\n$9\r\nlist_key3\r\n"
-
-  };
+      
+      "*3\r\n$5\r\nBLPOP\r\n$5\r\nlist1\r\n$1\r\n5\r\n"};
   for (int i = 0; i < request.size(); i++) {
     send(sock_fd, request[i].c_str(), request[i].size(), 0);
     char buffer[1024] = {0};
     int bytes_received = recv(sock_fd, buffer, sizeof(buffer) - 1, 0);
     if (bytes_received > 0) {
       buffer[bytes_received] = '\0';
-      std::cout << "Received from server: " << buffer;
+      std::cout << "[" << argv[1] << "]-[" << i << "]"
+                << "Received from server: " << buffer;
     } else {
       std::cerr << "No response from server\n";
     }
-    if (i==6) {
+    if (i == 6) {
       std::this_thread::sleep_for(std::chrono::seconds(2));
     }
-
   }
 
   close(sock_fd);

@@ -1,0 +1,45 @@
+#ifndef REDIS_STORE_H
+#define REDIS_STORE_H
+
+#include "redisValue.hpp"
+#include <atomic>
+#include <chrono>
+#include <memory>
+#include <optional>
+#include <shared_mutex>
+#include <string>
+#include <thread>
+#include <unordered_map>
+#include <vector>
+
+class RedisStore {
+public:
+  RedisStore();
+  ~RedisStore();
+  bool set(const std::string &key, const std::string &value,
+           std::chrono::milliseconds ttl_ms);
+  std::optional<std::string> get(const std::string &key);
+  int rpush(const std::string &key, const std::vector<std::string> &value);
+  int lpush(const std::string &key, const std::vector<std::string> &values);
+  std::vector<std::string> lrange(const std::string &key, int start, int end);
+  int llen(const std::string &key);
+  std::optional<std::vector<std::string>> lpop(const std::string &key,
+                                               int ele_to_pop);
+  std::optional<std::string> blpop(const std::string &key,
+                                                double timeout);
+
+private:
+  std::unordered_map<std::string, std::shared_ptr<RedisValue>> store;
+  std::unordered_map<std::string, std::chrono::steady_clock::time_point> expiry;
+
+  mutable std::shared_mutex store_lock;
+
+  std::atomic<bool> stop_cleaner;
+  std::thread cleaner_thread;
+
+  bool is_expired(const std::string &key);
+  void cleanup_expired_key();
+  void cleanup_loop();
+};
+
+#endif

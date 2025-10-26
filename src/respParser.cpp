@@ -1,5 +1,4 @@
 #include "include/respParser.hpp"
-#include <iostream>
 #include <stdexcept>
 #include <string>
 
@@ -48,13 +47,11 @@ std::vector<std::string> RESPParser::parse_resp(const std::string &input) {
 std::string RESPParser::parse_bulk_string(const std::string &input,
                                           size_t &pos) {
   if (input[pos] != '$') {
-    std::cout << "input[" << pos << "]: " << input[pos] << std::endl;
     throw std::runtime_error("Expected $ for bulk string");
   }
   ++pos;
   int len = parse_number(input, pos);
   std::string s = input.substr(pos, len);
-  std::cout<<"len: "<<len<<" s: "<<s<<std::endl;
   pos += len + 2;
   return s;
 }
