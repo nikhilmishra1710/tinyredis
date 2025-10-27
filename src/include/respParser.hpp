@@ -7,6 +7,7 @@ class RESPParser {
 public:
   static std::string simple_string(std::string str);
   static std::string null_string();
+  static std::string null_array();
   static std::string bulk_string(std::string str);
   static std::string number(int num);
   static std::string error_string(std::string str);

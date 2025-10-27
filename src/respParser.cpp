@@ -10,6 +10,8 @@ std::string RESPParser::simple_string(std::string str) {
 
 std::string RESPParser::null_string() { return "$-1\r\n"; }
 
+std::string RESPParser::null_array() { return "*-1\r\n"; }
+
 std::string RESPParser::bulk_string(std::string str) {
   return "$" + std::to_string(str.size()) + CRLF + str + CRLF;
 }

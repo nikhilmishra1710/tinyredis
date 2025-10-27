@@ -50,7 +50,6 @@ int main(int argc, char *argv[]) {
 
   // Read response
   std::vector<std::string> request = {
-
       "*3\r\n$5\r\nBLPOP\r\n$5\r\nlist1\r\n$1\r\n5.5\r\n"};
   for (int i = 0; i < request.size(); i++) {
     send(sock_fd, request[i].c_str(), request[i].size(), 0);

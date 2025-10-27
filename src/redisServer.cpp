@@ -91,7 +91,7 @@ void RedisServer::start() {
     if (!to_unblock.empty()) {
       for (int fd : to_unblock) {
         auto &state = client_state[fd];
-        std::string response = RESPParser::null_string();
+        std::string response = RESPParser::null_array();
         send(fd, response.c_str(), response.size(), 0);
         blocked_clients[state.key].erase(
             std::remove(blocked_clients[state.key].begin(),
