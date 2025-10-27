@@ -27,6 +27,7 @@ public:
                                                int ele_to_pop);
   std::optional<std::string> blpop(const std::string &key,
                                                 double timeout);
+  int type(const std::string &key);
 
 private:
   std::unordered_map<std::string, std::shared_ptr<RedisValue>> store;

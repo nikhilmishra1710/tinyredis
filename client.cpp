@@ -47,10 +47,12 @@ int main(int argc, char *argv[]) {
   // Optional: send some data if needed
   // std::string message = "PING\r\n";
   // send(sock_fd, message.c_str(), message.size(), 0);
-
+  // BLPOP
+  //"*3\r\n$5\r\nBLPOP\r\n$5\r\nlist1\r\n$3\r\n5.5\r\n"
   // Read response
   std::vector<std::string> request = {
-      "*3\r\n$5\r\nBLPOP\r\n$5\r\nlist1\r\n$1\r\n5.5\r\n"};
+      "*3\r\n$3\r\nSET\r\n$5\r\nlist1\r\n$3\r\n5.5\r\n",
+      "*2\r\n$4\r\nTYPE\r\n$5\r\nlist1\r\n"};
   for (int i = 0; i < request.size(); i++) {
     send(sock_fd, request[i].c_str(), request[i].size(), 0);
     char buffer[1024] = {0};

@@ -310,7 +310,21 @@ bool RedisServer::handle_client(int client_fd) {
         response = RESPParser::error_string("Invalid timeout value for BLPOP");
       }
     }
-  } else {
+  } else if (request_array[0] == "TYPE") {
+    if (request_array.size() != 2) {
+      response = RESPParser::error_string("Wrong number of arguments for command");
+    } else {
+      const std::string &key = request_array[1];
+      switch(redisStore.type(key)){
+        case 1:
+          response = RESPParser::simple_string("string");
+          break;
+        default:
+          response = RESPParser::simple_string("none");
+      }
+    }
+  }
+  else {
     response = "-ERR unknown command\r\n";
   }
 

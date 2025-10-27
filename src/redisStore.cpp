@@ -72,7 +72,8 @@ int RedisStore::rpush(const std::string &key,
   try {
     LOG_INFO("RPUSH key: ", key, " values: ", values.size());
     std::unique_lock<std::shared_mutex> write_lock(store_lock);
-    std::shared_ptr<ListValue> entry = std::dynamic_pointer_cast<ListValue>(store[key]);
+    std::shared_ptr<ListValue> entry =
+        std::dynamic_pointer_cast<ListValue>(store[key]);
     // Convert to list if not already a list
     if (!entry || entry->type() != "list") {
       entry = std::make_shared<ListValue>();
@@ -95,7 +96,8 @@ int RedisStore::lpush(const std::string &key,
   try {
     LOG_INFO("LPUSH key: ", key, " values: ", values.size());
     std::unique_lock<std::shared_mutex> write_lock(store_lock);
-    std::shared_ptr<ListValue> entry = std::dynamic_pointer_cast<ListValue>(store[key]);
+    std::shared_ptr<ListValue> entry =
+        std::dynamic_pointer_cast<ListValue>(store[key]);
     // Convert to list if not already a list
     if (!entry || entry->type() != "list") {
       entry = std::make_shared<ListValue>();
@@ -201,6 +203,16 @@ std::optional<std::string> RedisStore::blpop(const std::string &key,
   }
 
   return std::nullopt;
+}
+
+int RedisStore::type(const std::string &key) {
+  auto it = store.find(key);
+  if (it == store.end())
+    return -1;
+  std::shared_ptr<RedisValue> val = it->second;
+  if (val->type() == "string")
+    return 1;
+  return -1;
 }
 
 // private functions
