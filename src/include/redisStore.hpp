@@ -4,12 +4,14 @@
 #include "redisValue.hpp"
 #include <atomic>
 #include <chrono>
+#include <deque>
 #include <memory>
 #include <optional>
 #include <shared_mutex>
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 class RedisStore {
@@ -28,6 +30,7 @@ public:
   std::optional<std::string> blpop(const std::string &key,
                                                 double timeout);
   int type(const std::string &key);
+  std::string xadd(const std::string &key, const std::string &id, std::deque<std::pair<std::string, std::string>> &fields);
 
 private:
   std::unordered_map<std::string, std::shared_ptr<RedisValue>> store;

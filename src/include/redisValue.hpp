@@ -2,7 +2,11 @@
 #define REDIS_VALUE_H
 
 #include <deque>
+#include <map>
 #include <string>
+#include <utility>
+
+typedef enum { STRING, LIST, STREAM } RedisValueType;
 
 class RedisValue {
 public:
@@ -21,6 +25,12 @@ class ListValue : public RedisValue {
 public:
   std::deque<std::string> elements;
   explicit ListValue();
+  std::string type() override;
+};
+
+class StreamValue : public RedisValue {
+public:
+  std::map<std::string, std::deque<std::pair<std::string, std::string>>> stream;
   std::string type() override;
 };
 

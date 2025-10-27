@@ -16,6 +16,7 @@
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 RedisServer::RedisServer(int port_, RedisStore &store_)
@@ -312,18 +313,35 @@ bool RedisServer::handle_client(int client_fd) {
     }
   } else if (request_array[0] == "TYPE") {
     if (request_array.size() != 2) {
-      response = RESPParser::error_string("Wrong number of arguments for command");
+      response =
+          RESPParser::error_string("Wrong number of arguments for command");
     } else {
       const std::string &key = request_array[1];
-      switch(redisStore.type(key)){
-        case 1:
-          response = RESPParser::simple_string("string");
-          break;
-        default:
-          response = RESPParser::simple_string("none");
+      switch (redisStore.type(key)) {
+      case 1:
+        response = RESPParser::simple_string("string");
+        break;
+      case 2:
+        response = RESPParser::simple_string("stream");
+        break;
+      default:
+        response = RESPParser::simple_string("none");
       }
     }
-  }
+  } else if (request_array[0] == "XADD") {
+    if((request_array.size() - 1)% 2 != 0) {
+      response = RESPParser::error_string("Wrong number of argument for command");
+    } else {
+      const std::string &key = request_array[1];
+      const std::string &id = request_array[2];
+      std::deque<std::pair<std::string, std::string>> fields;
+      for(int i=3; i<request_array.size(); i++) {
+        fields.push_back(std::make_pair(request_array[i], request_array[i+1]));
+      }
+
+      response = RESPParser::bulk_string(redisStore.xadd(key, id, fields));
+    }
+  } 
   else {
     response = "-ERR unknown command\r\n";
   }

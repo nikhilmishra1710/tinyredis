@@ -15,3 +15,7 @@ ListValue::ListValue() {
 std::string ListValue::type() {
     return "list";
 }
+
+std::string StreamValue::type() {
+    return "stream";
+}

@@ -212,7 +212,27 @@ int RedisStore::type(const std::string &key) {
   std::shared_ptr<RedisValue> val = it->second;
   if (val->type() == "string")
     return 1;
+  if (val->type() == "stream")
+    return 2;
   return -1;
+}
+
+std::string
+RedisStore::xadd(const std::string &key, const std::string &id,
+                 std::deque<std::pair<std::string, std::string>> &fields) {
+  std::unique_lock<std::shared_mutex> write_lock(store_lock);
+  std::shared_ptr<StreamValue> entry =
+      std::dynamic_pointer_cast<StreamValue>(store[key]);
+  if (!entry || entry->type() != "stream") {
+    entry = std::make_shared<StreamValue>();
+    store[key] = entry;
+  }
+
+  auto stream = entry->stream;
+  if (stream.find(id) == stream.end())
+    stream[id] = fields;
+
+  return id;
 }
 
 // private functions
