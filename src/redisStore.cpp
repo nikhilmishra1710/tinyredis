@@ -272,7 +272,7 @@ RedisStore::xadd(const std::string &key, const std::string &id,
     }
   } else {
     if (!id_pair.second.has_value()) {
-      id_pair.second = 0;
+      id_pair.second = id_pair.first == 0 ? 1 : 0;
     }
   }
 
