@@ -256,15 +256,16 @@ RedisStore::xadd(const std::string &key, const std::string &id,
       bool error = false;
       if (max_entry.first == id_pair.first) {
         max_seq = max_entry.second + 1;
-      } else if (id_pair.first <= max_entry.first) {
+      } else if (id_pair.first < max_entry.first) {
         return {false, "The ID specified in XADD is equal or smaller than the "
                        "target stream top item"};
       } else {
         id_pair.second = max_seq;
       }
     } else {
-      if (id_pair.first <= max_entry.first &&
-          id_pair.second <= max_entry.second) {
+      if ((id_pair.first < max_entry.first) ||
+          (id_pair.first == max_entry.first &&
+           id_pair.second <= max_entry.second)) {
         return {false, "The ID specified in XADD is equal or smaller than the "
                        "target stream top item"};
       }
