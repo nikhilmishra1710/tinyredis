@@ -27,10 +27,11 @@ public:
   int llen(const std::string &key);
   std::optional<std::vector<std::string>> lpop(const std::string &key,
                                                int ele_to_pop);
-  std::optional<std::string> blpop(const std::string &key,
-                                                double timeout);
+  std::optional<std::string> blpop(const std::string &key, double timeout);
   int type(const std::string &key);
-  std::string xadd(const std::string &key, const std::string &id, std::deque<std::pair<std::string, std::string>> &fields);
+  std::pair<bool, std::string>
+  xadd(const std::string &key, const std::string &id,
+       std::deque<std::pair<std::string, std::string>> &fields);
 
 private:
   std::unordered_map<std::string, std::shared_ptr<RedisValue>> store;
@@ -40,6 +41,10 @@ private:
 
   std::atomic<bool> stop_cleaner;
   std::thread cleaner_thread;
+
+  std::pair<std::optional<uint64_t>, std::optional<uint64_t>>
+  parse_stream_id(const std::string &id);
+  uint64_t now_ms();
 
   bool is_expired(const std::string &key);
   void cleanup_expired_key();

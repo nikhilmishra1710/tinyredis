@@ -53,7 +53,7 @@ int main(int argc, char *argv[]) {
   std::vector<std::string> request = {
       "*3\r\n$3\r\nSET\r\n$5\r\nlist1\r\n$3\r\n5.5\r\n",
       "*2\r\n$4\r\nTYPE\r\n$5\r\nlist1\r\n",
-      "*5\r\n$4\r\nXADD\r\n$4\r\nskey\r\n$3\r\n0-1\r\n$3\r\nfoo\r\n$3\r\nbar",
+      "*5\r\n$4\r\nXADD\r\n$4\r\nskey\r\n$1\r\n*\r\n$3\r\nfoo\r\n$3\r\nbar",
       "*2\r\n$4\r\nTYPE\r\n$4\r\nskey\r\n"};
   for (int i = 0; i < request.size(); i++) {
     send(sock_fd, request[i].c_str(), request[i].size(), 0);

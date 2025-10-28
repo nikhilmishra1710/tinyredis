@@ -3,11 +3,14 @@
 #include "include/redisValue.hpp"
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
+#include <exception>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <shared_mutex>
 #include <string>
+#include <sys/types.h>
 #include <thread>
 #include <vector>
 
@@ -217,7 +220,7 @@ int RedisStore::type(const std::string &key) {
   return -1;
 }
 
-std::string
+std::pair<bool, std::string>
 RedisStore::xadd(const std::string &key, const std::string &id,
                  std::deque<std::pair<std::string, std::string>> &fields) {
   std::unique_lock<std::shared_mutex> write_lock(store_lock);
@@ -227,15 +230,98 @@ RedisStore::xadd(const std::string &key, const std::string &id,
     entry = std::make_shared<StreamValue>();
     store[key] = entry;
   }
+  std::pair<std::optional<uint64_t>, std::optional<uint64_t>> id_pair;
+  try {
+    id_pair = parse_stream_id(id);
+  } catch (std::exception &e) {
+    return {false, "Invalid stream id passed"};
+  }
+  if (id_pair.first.has_value() && id_pair.first == 0 &&
+      id_pair.second.has_value() && id_pair.second == 0)
+    return {false, "The ID specified in XADD must be greater than 0-0"};
 
-  auto stream = entry->stream;
-  if (stream.find(id) == stream.end())
-    stream[id] = fields;
+  if (!id_pair.first.has_value()) {
+    id_pair.first = now_ms();
+  }
 
-  return id;
+  auto &stream = entry->stream;
+  if (stream.size() > 0) {
+    auto last_entry = std::prev(stream.end());
+    LOG_DEBUG("Reading max_entry");
+    auto max_entry = last_entry->first;
+    LOG_INFO("Max val entry: ", std::to_string(max_entry.first), " ",
+             std::to_string(max_entry.second));
+    if (!id_pair.second.has_value()) {
+      uint64_t max_seq = 0, ms = id_pair.first.value();
+      bool error = false;
+      if (max_entry.first == id_pair.first) {
+        max_seq = max_entry.second + 1;
+      } else if (id_pair.first <= max_entry.first) {
+        return {false, "The ID specified in XADD is equal or smaller than the "
+                       "target stream top item"};
+      } else {
+        id_pair.second = max_seq;
+      }
+    } else {
+      if (id_pair.first <= max_entry.first &&
+          id_pair.second <= max_entry.second) {
+        return {false, "The ID specified in XADD is equal or smaller than the "
+                       "target stream top item"};
+      }
+    }
+  } else {
+    if (!id_pair.second.has_value()) {
+      id_pair.second = 0;
+    }
+  }
+
+  // Both parts must have values now; build a key of the correct type and the
+  // string id
+  auto temp_key = std::make_pair(id_pair.first.value(), id_pair.second.value());
+  stream[temp_key] = fields;
+  return {true, std::string(std::to_string(temp_key.first) + "-" +
+                            std::to_string(temp_key.second))};
 }
 
 // private functions
+
+uint64_t RedisStore::now_ms() {
+  auto now = std::chrono::system_clock::now();
+  return std::chrono::duration_cast<std::chrono::milliseconds>(
+             now.time_since_epoch())
+      .count();
+}
+
+std::pair<std::optional<uint64_t>, std::optional<uint64_t>>
+RedisStore::parse_stream_id(const std::string &id) {
+  if (id == "*") {
+    // Auto-generate both ms and seq
+    return {std::nullopt, std::nullopt};
+  }
+
+  size_t dash_pos = id.find('-');
+  if (dash_pos == std::string::npos)
+    throw std::runtime_error("Invalid stream ID format (missing '-')");
+
+  std::string ms_part = id.substr(0, dash_pos);
+  std::string seq_part = id.substr(dash_pos + 1);
+
+  std::optional<uint64_t> ms, seq;
+
+  // Parse milliseconds part
+  if (ms_part == "*")
+    ms = std::nullopt;
+  else
+    ms = std::stoull(ms_part);
+
+  // Parse sequence part
+  if (seq_part == "*")
+    seq = std::nullopt;
+  else
+    seq = std::stoull(seq_part);
+
+  return {ms, seq};
+}
 
 bool RedisStore::is_expired(const std::string &key) {
   auto it = expiry.find(key);

@@ -1,6 +1,7 @@
 #ifndef REDIS_VALUE_H
 #define REDIS_VALUE_H
 
+#include <cstdint>
 #include <deque>
 #include <map>
 #include <string>
@@ -30,7 +31,7 @@ public:
 
 class StreamValue : public RedisValue {
 public:
-  std::map<std::string, std::deque<std::pair<std::string, std::string>>> stream;
+  std::map<std::pair<uint64_t, uint64_t>, std::deque<std::pair<std::string, std::string>>> stream;
   std::string type() override;
 };
 

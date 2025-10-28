@@ -339,7 +339,12 @@ bool RedisServer::handle_client(int client_fd) {
         fields.push_back(std::make_pair(request_array[i], request_array[i+1]));
       }
 
-      response = RESPParser::bulk_string(redisStore.xadd(key, id, fields));
+      auto [success, reason] = redisStore.xadd(key, id, fields);
+      if(success){
+        response = RESPParser::bulk_string(reason);
+      } else {
+        response = RESPParser::error_string(reason);
+      }
     }
   } 
   else {
