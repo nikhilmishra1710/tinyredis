@@ -254,18 +254,17 @@ RedisStore::xadd(const std::string &key, const std::string &id,
     if (!id_pair.second.has_value()) {
       uint64_t max_seq = 0, ms = id_pair.first.value();
       bool error = false;
-      if (max_entry.first == id_pair.first) {
+      if (max_entry.first == ms) {
         max_seq = max_entry.second + 1;
-      } else if (id_pair.first < max_entry.first) {
+      } else if (ms < max_entry.first) {
         return {false, "The ID specified in XADD is equal or smaller than the "
                        "target stream top item"};
-      } else {
-        id_pair.second = max_seq;
       }
+      id_pair.second = max_seq;
     } else {
-      if ((id_pair.first < max_entry.first) ||
-          (id_pair.first == max_entry.first &&
-           id_pair.second <= max_entry.second)) {
+      if ((id_pair.first.value() < max_entry.first) ||
+          (id_pair.first.value() == max_entry.first &&
+           id_pair.second.value() <= max_entry.second)) {
         return {false, "The ID specified in XADD is equal or smaller than the "
                        "target stream top item"};
       }
