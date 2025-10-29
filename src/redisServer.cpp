@@ -314,7 +314,7 @@ bool RedisServer::handle_client(int client_fd) {
             const std::string& key = request_array[1];
             const std::string& id = request_array[2];
             std::deque<std::pair<std::string, std::string>> fields;
-            for (int i = 3; i < request_array.size(); i++) {
+            for (int i = 3; i < request_array.size(); i+=2) {
                 fields.push_back(std::make_pair(request_array[i], request_array[i + 1]));
             }
 
