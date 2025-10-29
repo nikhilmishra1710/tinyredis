@@ -4,6 +4,7 @@
 #include "redisValue.hpp"
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <deque>
 #include <memory>
 #include <optional>
@@ -15,40 +16,42 @@
 #include <vector>
 
 class RedisStore {
-public:
-  RedisStore();
-  ~RedisStore();
-  bool set(const std::string &key, const std::string &value,
-           std::chrono::milliseconds ttl_ms);
-  std::optional<std::string> get(const std::string &key);
-  int rpush(const std::string &key, const std::vector<std::string> &value);
-  int lpush(const std::string &key, const std::vector<std::string> &values);
-  std::vector<std::string> lrange(const std::string &key, int start, int end);
-  int llen(const std::string &key);
-  std::optional<std::vector<std::string>> lpop(const std::string &key,
-                                               int ele_to_pop);
-  std::optional<std::string> blpop(const std::string &key, double timeout);
-  int type(const std::string &key);
-  std::pair<bool, std::string>
-  xadd(const std::string &key, const std::string &id,
-       std::deque<std::pair<std::string, std::string>> &fields);
+  public:
+    RedisStore();
+    ~RedisStore();
+    bool set(const std::string& key, const std::string& value, std::chrono::milliseconds ttl_ms);
+    std::optional<std::string> get(const std::string& key);
+    int rpush(const std::string& key, const std::vector<std::string>& value);
+    int lpush(const std::string& key, const std::vector<std::string>& values);
+    std::vector<std::string> lrange(const std::string& key, int start, int end);
+    int llen(const std::string& key);
+    std::optional<std::vector<std::string>> lpop(const std::string& key, int ele_to_pop);
+    std::optional<std::string> blpop(const std::string& key, double timeout);
+    int type(const std::string& key);
+    std::pair<bool, std::string> xadd(const std::string& key, const std::string& id,
+                                      std::deque<std::pair<std::string, std::string>>& fields);
 
-private:
-  std::unordered_map<std::string, std::shared_ptr<RedisValue>> store;
-  std::unordered_map<std::string, std::chrono::steady_clock::time_point> expiry;
+    std::vector<
+        std::pair<std::pair<uint64_t, uint64_t>, std::deque<std::pair<std::string, std::string>>>>
+    xrange(const std::string& key, const std::string& start_val, const std::string& end_val);
 
-  mutable std::shared_mutex store_lock;
+  private:
+    std::unordered_map<std::string, std::shared_ptr<RedisValue>> store;
+    std::unordered_map<std::string, std::chrono::steady_clock::time_point> expiry;
 
-  std::atomic<bool> stop_cleaner;
-  std::thread cleaner_thread;
+    mutable std::shared_mutex store_lock;
 
-  std::pair<std::optional<uint64_t>, std::optional<uint64_t>>
-  parse_stream_id(const std::string &id);
-  uint64_t now_ms();
+    std::atomic<bool> stop_cleaner;
+    std::thread cleaner_thread;
 
-  bool is_expired(const std::string &key);
-  void cleanup_expired_key();
-  void cleanup_loop();
+    std::pair<std::optional<uint64_t>, std::optional<uint64_t>>
+    parse_stream_id(const std::string& id);
+    std::pair<uint64_t, uint64_t> parse_xrange_stream_id(const std::string& id);
+    uint64_t now_ms();
+
+    bool is_expired(const std::string& key);
+    void cleanup_expired_key();
+    void cleanup_loop();
 };
 
 #endif

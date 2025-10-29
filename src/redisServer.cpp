@@ -8,6 +8,7 @@
 #include <cerrno>
 #include <chrono>
 #include <cstring>
+#include <exception>
 #include <fcntl.h>
 #include <iostream>
 #include <netinet/in.h>
@@ -19,363 +20,354 @@
 #include <utility>
 #include <vector>
 
-RedisServer::RedisServer(int port_, RedisStore &store_)
-    : port(port_), redisStore(store_) {};
+RedisServer::RedisServer(int port_, RedisStore& store_) : port(port_), redisStore(store_) {};
 
 void RedisServer::start() {
-  setup_server_socket();
+    setup_server_socket();
 
-  fd_set read_fds;
-  int max_fd = server_fd;
+    fd_set read_fds;
+    int max_fd = server_fd;
 
-  std::vector<int> client_fds;
+    std::vector<int> client_fds;
 
-  LOG_DEBUG("Server listening on port: ", port);
+    LOG_DEBUG("Server listening on port: ", port);
 
-  while (true) {
-    FD_ZERO(&read_fds);
-    FD_SET(server_fd, &read_fds);
-    LOG_DEBUG("size of client_fds: ", client_fds.size());
-    for (int fd : client_fds) {
-      FD_SET(fd, &read_fds);
-    }
-    timeval tv{1, 0};
-    LOG_DEBUG("Going to select something");
-    int activity = select(max_fd + 1, &read_fds, nullptr, nullptr, &tv);
-    if (activity < 0) {
-      std::cerr << "select() error\n";
-      continue;
-    }
-    LOG_DEBUG("selected something");
-    // New client connection
-    if (FD_ISSET(server_fd, &read_fds)) {
-      int client_fd = accept_client();
-      if (client_fd >= 0) {
-        client_fds.push_back(client_fd);
-        max_fd = std::max(max_fd, client_fd);
-        LOG_INFO("New client connected: FD=", client_fd);
-      }
-    }
-
-    // Handle existing clients
-    for (auto it = client_fds.begin(); it != client_fds.end();) {
-      int fd = *it;
-      if (FD_ISSET(fd, &read_fds)) {
-        if (client_state.find(fd) != client_state.end()) {
-          it++;
-          continue;
+    while (true) {
+        FD_ZERO(&read_fds);
+        FD_SET(server_fd, &read_fds);
+        LOG_DEBUG("size of client_fds: ", client_fds.size());
+        for (int fd : client_fds) {
+            FD_SET(fd, &read_fds);
         }
-        if (!handle_client(fd)) {
-          LOG_INFO("Client disconnected: FD=", fd);
-          close(fd);
-          it = client_fds.erase(it);
-          client_state.erase(fd);
-          continue;
+        timeval tv{1, 0};
+        LOG_DEBUG("Going to select something");
+        int activity = select(max_fd + 1, &read_fds, nullptr, nullptr, &tv);
+        if (activity < 0) {
+            std::cerr << "select() error\n";
+            continue;
         }
-      }
-      ++it;
-    }
-    auto now = std::chrono::steady_clock::now();
-    std::vector<int> to_unblock;
-    for (auto &[fd, state] : client_state) {
-      LOG_DEBUG("Checking blocked client: ", fd, " key: ", state.key,
-                " timeout: ", state.timeout);
-      if (state.key != "" && state.timeout > 0) {
-        double elapsed =
-            std::chrono::duration<double>(now - state.start).count();
-        if (elapsed >= state.timeout) {
-          to_unblock.push_back(fd);
+        LOG_DEBUG("selected something");
+        // New client connection
+        if (FD_ISSET(server_fd, &read_fds)) {
+            int client_fd = accept_client();
+            if (client_fd >= 0) {
+                client_fds.push_back(client_fd);
+                max_fd = std::max(max_fd, client_fd);
+                LOG_INFO("New client connected: FD=", client_fd);
+            }
         }
-      }
-    }
-    LOG_DEBUG("To unblock size: ", to_unblock.size());
-    if (!to_unblock.empty()) {
-      for (int fd : to_unblock) {
-        auto &state = client_state[fd];
-        std::string response = RESPParser::null_array();
-        send(fd, response.c_str(), response.size(), 0);
-        blocked_clients[state.key].erase(
-            std::remove(blocked_clients[state.key].begin(),
-                        blocked_clients[state.key].end(), fd));
-        if (blocked_clients[state.key].empty()) {
-          blocked_clients.erase(state.key);
+
+        // Handle existing clients
+        for (auto it = client_fds.begin(); it != client_fds.end();) {
+            int fd = *it;
+            if (FD_ISSET(fd, &read_fds)) {
+                if (client_state.find(fd) != client_state.end()) {
+                    it++;
+                    continue;
+                }
+                if (!handle_client(fd)) {
+                    LOG_INFO("Client disconnected: FD=", fd);
+                    close(fd);
+                    it = client_fds.erase(it);
+                    client_state.erase(fd);
+                    continue;
+                }
+            }
+            ++it;
         }
-        LOG_INFO("Blocked client: ", fd, " expired key: ", state.key);
-        client_state.erase(fd);
-      }
+        auto now = std::chrono::steady_clock::now();
+        std::vector<int> to_unblock;
+        for (auto& [fd, state] : client_state) {
+            LOG_DEBUG("Checking blocked client: ", fd, " key: ", state.key,
+                      " timeout: ", state.timeout);
+            if (state.key != "" && state.timeout > 0) {
+                double elapsed = std::chrono::duration<double>(now - state.start).count();
+                if (elapsed >= state.timeout) {
+                    to_unblock.push_back(fd);
+                }
+            }
+        }
+        LOG_DEBUG("To unblock size: ", to_unblock.size());
+        if (!to_unblock.empty()) {
+            for (int fd : to_unblock) {
+                auto& state = client_state[fd];
+                std::string response = RESPParser::null_array();
+                send(fd, response.c_str(), response.size(), 0);
+                blocked_clients[state.key].erase(std::remove(blocked_clients[state.key].begin(),
+                                                             blocked_clients[state.key].end(), fd));
+                if (blocked_clients[state.key].empty()) {
+                    blocked_clients.erase(state.key);
+                }
+                LOG_INFO("Blocked client: ", fd, " expired key: ", state.key);
+                client_state.erase(fd);
+            }
+        }
     }
-  }
 }
 
 void RedisServer::setup_server_socket() {
-  server_fd = socket(AF_INET, SOCK_STREAM, 0);
-  if (server_fd < 0) {
-    LOG_ERROR("Failed to create socket");
-    exit(1);
-  }
+    server_fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (server_fd < 0) {
+        LOG_ERROR("Failed to create socket");
+        exit(1);
+    }
 
-  int reuse = 1;
-  setsockopt(server_fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
+    int reuse = 1;
+    setsockopt(server_fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
 
-  struct sockaddr_in server_addr{};
-  server_addr.sin_family = AF_INET;
-  server_addr.sin_addr.s_addr = INADDR_ANY;
-  server_addr.sin_port = htons(port);
+    struct sockaddr_in server_addr{};
+    server_addr.sin_family = AF_INET;
+    server_addr.sin_addr.s_addr = INADDR_ANY;
+    server_addr.sin_port = htons(port);
 
-  if (bind(server_fd, (struct sockaddr *)&server_addr, sizeof(server_addr)) <
-      0) {
-    LOG_ERROR("Bind failed");
-    exit(1);
-  }
+    if (bind(server_fd, (struct sockaddr*) &server_addr, sizeof(server_addr)) < 0) {
+        LOG_ERROR("Bind failed");
+        exit(1);
+    }
 
-  if (listen(server_fd, 5) < 0) {
-    LOG_ERROR("Listen failed");
-    exit(1);
-  }
+    if (listen(server_fd, 5) < 0) {
+        LOG_ERROR("Listen failed");
+        exit(1);
+    }
 }
 
 int RedisServer::accept_client() {
-  struct sockaddr_in client_addr{};
-  socklen_t addr_len = sizeof(client_addr);
-  int client_fd = accept(server_fd, (struct sockaddr *)&client_addr, &addr_len);
-  if (client_fd < 0) {
-    LOG_ERROR("Accept failed");
-  }
+    struct sockaddr_in client_addr{};
+    socklen_t addr_len = sizeof(client_addr);
+    int client_fd = accept(server_fd, (struct sockaddr*) &client_addr, &addr_len);
+    if (client_fd < 0) {
+        LOG_ERROR("Accept failed");
+    }
 
-  return client_fd;
+    return client_fd;
 }
 
 // Returns true if client still connected, false if disconnected
 bool RedisServer::handle_client(int client_fd) {
-  char buffer[1024] = {0};
-  LOG_INFO("Listening from FD=", client_fd);
-  int bytes = recv(client_fd, buffer, sizeof(buffer) - 1, 0);
-  if (bytes <= 0)
-    return false; // disconnected
+    char buffer[1024] = {0};
+    LOG_INFO("Listening from FD=", client_fd);
+    int bytes = recv(client_fd, buffer, sizeof(buffer) - 1, 0);
+    if (bytes <= 0)
+        return false; // disconnected
 
-  buffer[bytes] = '\0';
-  std::string request(buffer);
+    buffer[bytes] = '\0';
+    std::string request(buffer);
 
-  LOG_INFO("Received from FD=", client_fd, ": ", request);
+    LOG_INFO("Received from FD=", client_fd, ": ", request);
 
-  std::string response;
-  std::vector<std::string> request_array = RESPParser::parse_resp(request);
-  if (request_array.size() <= 0)
-    throw std::runtime_error("Malformed request");
-  if (request_array[0] == "PING") {
-    if (request_array.size() > 1) {
-      if (request_array.size() == 2) {
-        response = RESPParser::bulk_string(request_array[1]);
-      } else {
-        response =
-            RESPParser::error_string("Wrong number of arguments for command");
-      }
-    } else {
-      response = RESPParser::simple_string("PONG");
-    }
-  } else if (request_array[0] == "ECHO") {
-    if (request_array.size() == 2) {
-      response = RESPParser::bulk_string(request_array[1]);
-    } else {
-      response =
-          RESPParser::error_string("Wrong number of arguments for command");
-    }
-  } else if (request_array[0] == "SET") {
-    if (request_array.size() != 3 && request_array.size() != 5) {
-      response =
-          RESPParser::error_string("Wrong number of arguments for command");
-    } else {
-      std::string key = request_array[1];
-      std::string value = request_array[2];
-      std::chrono::milliseconds ttl_ms{-1};
-      if (request_array.size() == 5) {
-        std::string option = request_array[3];
-        if (option == "EX") {
-          ttl_ms =
-              std::chrono::milliseconds(std::stoi(request_array[4]) * 1000);
-        } else if (option == "PX") {
-          ttl_ms = std::chrono::milliseconds(std::stoi(request_array[4]));
-        }
-      }
-      if (redisStore.set(key, value, ttl_ms)) {
-        response = RESPParser::simple_string("OK");
-      } else {
-        response = RESPParser::error_string("Unable to set value");
-      }
-    }
-  } else if (request_array[0] == "GET") {
-    if (request_array.size() > 2) {
-      response =
-          RESPParser::error_string("Wrong number of arguments for command");
-    } else {
-      if (auto val = redisStore.get(request_array[1])) {
-        response = RESPParser::bulk_string(val.value());
-      } else {
-        response = RESPParser::null_string();
-      }
-    }
-  } else if (request_array[0] == "RPUSH") {
-    if (request_array.size() < 3) {
-      response =
-          RESPParser::error_string("Wrong number of arguments for command");
-    } else {
-      int resp;
-      const std::string &key = request_array[1];
-      resp = redisStore.rpush(
-          request_array[1], std::vector<std::string>(request_array.begin() + 2,
-                                                     request_array.end()));
-
-      if (resp == -1) {
-        response =
-            RESPParser::error_string("Some Error occured in the RPUSH command");
-      } else {
-        response = RESPParser::number(resp);
-        check_blocked_clients(client_fd, key);
-      }
-    }
-  } else if (request_array[0] == "LPUSH") {
-    if (request_array.size() < 3) {
-      response =
-          RESPParser::error_string("Wrong number of arguments for command");
-    } else {
-      int resp;
-      const std::string &key = request_array[1];
-      resp = redisStore.lpush(
-          key, std::vector<std::string>(request_array.begin() + 2,
-                                        request_array.end()));
-
-      if (resp == -1) {
-        response =
-            RESPParser::error_string("Some Error occured in the RPUSH command");
-      } else {
-        response = RESPParser::number(resp);
-        check_blocked_clients(client_fd, key);
-      }
-    }
-  } else if (request_array[0] == "LRANGE") {
-    if (request_array.size() != 4) {
-      response =
-          RESPParser::error_string("Wrong number of arguments for command");
-    } else {
-      int start = std::stoi(request_array[2]);
-      int end = std::stoi(request_array[3]);
-
-      response =
-          RESPParser::array(redisStore.lrange(request_array[1], start, end));
-    }
-  } else if (request_array[0] == "LLEN") {
-    if (request_array.size() != 2) {
-      response =
-          RESPParser::error_string("Wrong number of arguments for command");
-    } else {
-      response = RESPParser::number(redisStore.llen(request_array[1]));
-    }
-  } else if (request_array[0] == "LPOP") {
-    if (request_array.size() != 2 && request_array.size() != 3) {
-      response =
-          RESPParser::error_string("Wrong number of arguments for command");
-    } else {
-      std::string key = request_array[1];
-      int ele_to_pop =
-          request_array.size() == 2 ? 1 : std::stoi(request_array[2]);
-
-      if (auto val = redisStore.lpop(key, ele_to_pop)) {
-
-        response = ele_to_pop == 1 ? RESPParser::bulk_string(val.value()[0])
-                                   : RESPParser::array(val.value());
-      } else {
-        response = RESPParser::null_string();
-      }
-    }
-  } else if (request_array[0] == "BLPOP") {
-    if (request_array.size() != 3) {
-      response =
-          RESPParser::error_string("Wrong number of arguments for command");
-    } else {
-      const std::string key = request_array[1];
-      double timeout_seconds = 0.0;
-      try {
-        timeout_seconds = std::stod(request_array[2]);
-        auto val = redisStore.blpop(key, timeout_seconds);
-        if (val.has_value()) {
-          response = RESPParser::array({key, val.value()});
+    std::string response;
+    std::vector<std::string> request_array = RESPParser::parse_resp(request);
+    if (request_array.size() <= 0)
+        throw std::runtime_error("Malformed request");
+    if (request_array[0] == "PING") {
+        if (request_array.size() > 1) {
+            if (request_array.size() == 2) {
+                response = RESPParser::bulk_string(request_array[1]);
+            } else {
+                response = RESPParser::error_string("Wrong number of arguments for command");
+            }
         } else {
-          LOG_INFO("Client: ", client_fd, " key: ", key,
-                   " is added to blocked");
-          client_state[client_fd] = {client_fd, key, timeout_seconds,
-                                     std::chrono::steady_clock::now()};
-          blocked_clients[key].push_back(client_fd);
-          return true;
+            response = RESPParser::simple_string("PONG");
         }
-      } catch (...) {
-        response = RESPParser::error_string("Invalid timeout value for BLPOP");
-      }
-    }
-  } else if (request_array[0] == "TYPE") {
-    if (request_array.size() != 2) {
-      response =
-          RESPParser::error_string("Wrong number of arguments for command");
-    } else {
-      const std::string &key = request_array[1];
-      switch (redisStore.type(key)) {
-      case 1:
-        response = RESPParser::simple_string("string");
-        break;
-      case 2:
-        response = RESPParser::simple_string("stream");
-        break;
-      default:
-        response = RESPParser::simple_string("none");
-      }
-    }
-  } else if (request_array[0] == "XADD") {
-    if((request_array.size() - 1)% 2 != 0) {
-      response = RESPParser::error_string("Wrong number of argument for command");
-    } else {
-      const std::string &key = request_array[1];
-      const std::string &id = request_array[2];
-      std::deque<std::pair<std::string, std::string>> fields;
-      for(int i=3; i<request_array.size(); i++) {
-        fields.push_back(std::make_pair(request_array[i], request_array[i+1]));
-      }
+    } else if (request_array[0] == "ECHO") {
+        if (request_array.size() == 2) {
+            response = RESPParser::bulk_string(request_array[1]);
+        } else {
+            response = RESPParser::error_string("Wrong number of arguments for command");
+        }
+    } else if (request_array[0] == "SET") {
+        if (request_array.size() != 3 && request_array.size() != 5) {
+            response = RESPParser::error_string("Wrong number of arguments for command");
+        } else {
+            std::string key = request_array[1];
+            std::string value = request_array[2];
+            std::chrono::milliseconds ttl_ms{-1};
+            if (request_array.size() == 5) {
+                std::string option = request_array[3];
+                if (option == "EX") {
+                    ttl_ms = std::chrono::milliseconds(std::stoi(request_array[4]) * 1000);
+                } else if (option == "PX") {
+                    ttl_ms = std::chrono::milliseconds(std::stoi(request_array[4]));
+                }
+            }
+            if (redisStore.set(key, value, ttl_ms)) {
+                response = RESPParser::simple_string("OK");
+            } else {
+                response = RESPParser::error_string("Unable to set value");
+            }
+        }
+    } else if (request_array[0] == "GET") {
+        if (request_array.size() > 2) {
+            response = RESPParser::error_string("Wrong number of arguments for command");
+        } else {
+            if (auto val = redisStore.get(request_array[1])) {
+                response = RESPParser::bulk_string(val.value());
+            } else {
+                response = RESPParser::null_string();
+            }
+        }
+    } else if (request_array[0] == "RPUSH") {
+        if (request_array.size() < 3) {
+            response = RESPParser::error_string("Wrong number of arguments for command");
+        } else {
+            int resp;
+            const std::string& key = request_array[1];
+            resp = redisStore.rpush(
+                request_array[1],
+                std::vector<std::string>(request_array.begin() + 2, request_array.end()));
 
-      auto [success, reason] = redisStore.xadd(key, id, fields);
-      if(success){
-        response = RESPParser::bulk_string(reason);
-      } else {
-        response = RESPParser::error_string(reason);
-      }
-    }
-  } 
-  else {
-    response = "-ERR unknown command\r\n";
-  }
+            if (resp == -1) {
+                response = RESPParser::error_string("Some Error occured in the RPUSH command");
+            } else {
+                response = RESPParser::number(resp);
+                check_blocked_clients(client_fd, key);
+            }
+        }
+    } else if (request_array[0] == "LPUSH") {
+        if (request_array.size() < 3) {
+            response = RESPParser::error_string("Wrong number of arguments for command");
+        } else {
+            int resp;
+            const std::string& key = request_array[1];
+            resp = redisStore.lpush(
+                key, std::vector<std::string>(request_array.begin() + 2, request_array.end()));
 
-  send(client_fd, response.c_str(), response.size(), 0);
-  return true;
+            if (resp == -1) {
+                response = RESPParser::error_string("Some Error occured in the RPUSH command");
+            } else {
+                response = RESPParser::number(resp);
+                check_blocked_clients(client_fd, key);
+            }
+        }
+    } else if (request_array[0] == "LRANGE") {
+        if (request_array.size() != 4) {
+            response = RESPParser::error_string("Wrong number of arguments for command");
+        } else {
+            int start = std::stoi(request_array[2]);
+            int end = std::stoi(request_array[3]);
+
+            response = RESPParser::array(redisStore.lrange(request_array[1], start, end));
+        }
+    } else if (request_array[0] == "LLEN") {
+        if (request_array.size() != 2) {
+            response = RESPParser::error_string("Wrong number of arguments for command");
+        } else {
+            response = RESPParser::number(redisStore.llen(request_array[1]));
+        }
+    } else if (request_array[0] == "LPOP") {
+        if (request_array.size() != 2 && request_array.size() != 3) {
+            response = RESPParser::error_string("Wrong number of arguments for command");
+        } else {
+            std::string key = request_array[1];
+            int ele_to_pop = request_array.size() == 2 ? 1 : std::stoi(request_array[2]);
+
+            if (auto val = redisStore.lpop(key, ele_to_pop)) {
+
+                response = ele_to_pop == 1 ? RESPParser::bulk_string(val.value()[0])
+                                           : RESPParser::array(val.value());
+            } else {
+                response = RESPParser::null_string();
+            }
+        }
+    } else if (request_array[0] == "BLPOP") {
+        if (request_array.size() != 3) {
+            response = RESPParser::error_string("Wrong number of arguments for command");
+        } else {
+            const std::string key = request_array[1];
+            double timeout_seconds = 0.0;
+            try {
+                timeout_seconds = std::stod(request_array[2]);
+                auto val = redisStore.blpop(key, timeout_seconds);
+                if (val.has_value()) {
+                    response = RESPParser::array({key, val.value()});
+                } else {
+                    LOG_INFO("Client: ", client_fd, " key: ", key, " is added to blocked");
+                    client_state[client_fd] = {client_fd, key, timeout_seconds,
+                                               std::chrono::steady_clock::now()};
+                    blocked_clients[key].push_back(client_fd);
+                    return true;
+                }
+            } catch (...) {
+                response = RESPParser::error_string("Invalid timeout value for BLPOP");
+            }
+        }
+    } else if (request_array[0] == "TYPE") {
+        if (request_array.size() != 2) {
+            response = RESPParser::error_string("Wrong number of arguments for command");
+        } else {
+            const std::string& key = request_array[1];
+            switch (redisStore.type(key)) {
+            case 1:
+                response = RESPParser::simple_string("string");
+                break;
+            case 2:
+                response = RESPParser::simple_string("stream");
+                break;
+            default:
+                response = RESPParser::simple_string("none");
+            }
+        }
+    } else if (request_array[0] == "XADD") {
+        if ((request_array.size() - 1) % 2 != 0) {
+            response = RESPParser::error_string("Wrong number of argument for command");
+        } else {
+            const std::string& key = request_array[1];
+            const std::string& id = request_array[2];
+            std::deque<std::pair<std::string, std::string>> fields;
+            for (int i = 3; i < request_array.size(); i++) {
+                fields.push_back(std::make_pair(request_array[i], request_array[i + 1]));
+            }
+
+            auto [success, reason] = redisStore.xadd(key, id, fields);
+            if (success) {
+                response = RESPParser::bulk_string(reason);
+            } else {
+                response = RESPParser::error_string(reason);
+            }
+        }
+    } else if (request_array[0] == "XRANGE") {
+        if (request_array.size() != 4) {
+            response = RESPParser::error_string("Wrong number of argument for command");
+        } else {
+            const std::string& key = request_array[1];
+            const std::string& start_val = request_array[2];
+            const std::string& end_val = request_array[3];
+            try {
+                auto response_array = redisStore.xrange(key, start_val, end_val);
+
+                response = RESPParser::stream(response_array);
+            } catch (std::exception e) {
+                response = RESPParser::error_string(e.what());
+            }
+        }
+    } else {
+        response = "-ERR unknown command\r\n";
+    }
+
+    send(client_fd, response.c_str(), response.size(), 0);
+    return true;
 }
 
-void RedisServer::check_blocked_clients(int client_fd, const std::string &key) {
-  if (blocked_clients.find(key) == blocked_clients.end())
-    return;
+void RedisServer::check_blocked_clients(int client_fd, const std::string& key) {
+    if (blocked_clients.find(key) == blocked_clients.end())
+        return;
 
-  auto it = blocked_clients.find(key);
-  auto &dq = it->second;
-  auto front = dq.front();
-  dq.pop_front();
-  ClientState state = client_state[front];
-  std::string wait_response;
-  if (auto val = redisStore.lpop(key, 1)) {
-    LOG_INFO("BLPOP woke client: ", state.client_fd, " key: ", key,
-             " value: ", val.value()[0]);
-    wait_response = RESPParser::array({key, val.value()[0]});
-  }
-  send(state.client_fd, wait_response.c_str(), wait_response.size(), 0);
-  client_state.erase(state.client_fd);
+    auto it = blocked_clients.find(key);
+    auto& dq = it->second;
+    auto front = dq.front();
+    dq.pop_front();
+    ClientState state = client_state[front];
+    std::string wait_response;
+    if (auto val = redisStore.lpop(key, 1)) {
+        LOG_INFO("BLPOP woke client: ", state.client_fd, " key: ", key, " value: ", val.value()[0]);
+        wait_response = RESPParser::array({key, val.value()[0]});
+    }
+    send(state.client_fd, wait_response.c_str(), wait_response.size(), 0);
+    client_state.erase(state.client_fd);
 
-  if (it->second.empty()) {
-    blocked_clients.erase(it);
-  }
+    if (it->second.empty()) {
+        blocked_clients.erase(it);
+    }
 
-  LOG_DEBUG("Size of key: ", key, " size: ", dq.size());
+    LOG_DEBUG("Size of key: ", key, " size: ", dq.size());
 }
