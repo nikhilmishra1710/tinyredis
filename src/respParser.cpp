@@ -43,7 +43,7 @@ std::string RESPParser::stream(
         return "*0\r\n";
     }
     std::string response;
-    response = "*" + std::to_string(elements.size());
+    response = "*" + std::to_string(elements.size()) + CRLF;
     for (const auto ele : elements) {
         std::string inner;
         inner = "*2" + CRLF;
