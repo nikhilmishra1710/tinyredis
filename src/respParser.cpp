@@ -1,4 +1,5 @@
 #include "include/respParser.hpp"
+#include "include/logger_macro.hpp"
 #include <stdexcept>
 #include <string>
 
@@ -49,10 +50,12 @@ std::string RESPParser::stream(
         inner = "*2" + CRLF;
         inner +=
             bulk_string(std::to_string(ele.first.first) + "-" + std::to_string(ele.first.second));
-        inner += "*" + std::to_string(ele.second.size()*2) + CRLF;
+        inner += "*" + std::to_string(ele.second.size() * 2) + CRLF;
+        LOG_DEBUG("Size of deque: ", std::to_string(ele.second.size() * 2));
         for (const auto el : ele.second) {
             inner += bulk_string(el.first);
             inner += bulk_string(el.second);
+            LOG_DEBUG("first: ", el.first, " second: ", el.second);
         }
         response += inner;
     }
