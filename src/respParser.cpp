@@ -48,7 +48,7 @@ std::string RESPParser::stream(
         std::string inner;
         inner = "*2" + CRLF;
         inner +=
-            bulk_string(std::to_string(ele.first.first) + "-" + std::to_string(ele.first.second));
+            bulk_string(std::to_string(ele.first.first) + "-" + std::to_string(ele.first.second))+CRLF;
         inner += "*" + std::to_string(ele.second.size()) + CRLF;
         for (const auto el : ele.second) {
             inner += bulk_string(el.first);
