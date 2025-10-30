@@ -326,21 +326,21 @@ std::optional<std::string> RedisStore::xread(const std::vector<std::string> keys
         std::vector<std::pair<std::pair<uint64_t, uint64_t>,
                               std::deque<std::pair<std::string, std::string>>>>
             inner_response;
-        if (id_pair.first == 0 && id_pair.second == 0) {
-            auto it = std::prev(entry->stream.end());
-            inner_response.push_back(*it);
-        } else {
-            for (const auto &it: entry->stream) {
-                if ((it.first.first < id_pair.first) || ((it.first.first == id_pair.first) && (it.first.second <= id_pair.second))) continue;
-                inner_response.push_back(it);
-            }
+
+        for (const auto& it : entry->stream) {
+            if ((it.first.first < id_pair.first) ||
+                ((it.first.first == id_pair.first) && (it.first.second <= id_pair.second)))
+                continue;
+            inner_response.push_back(it);
         }
+
         response.push_back({key, inner_response});
     }
-    if(response.size() > 0){
-    std::string response_str = RESPParser::xread(response);
+    if (response.size() > 0) {
+        std::string response_str = RESPParser::xread(response);
 
-    return response_str;}
+        return response_str;
+    }
     return std::nullopt;
 }
 
