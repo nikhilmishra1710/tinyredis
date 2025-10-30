@@ -35,18 +35,17 @@ void RedisServer::start() {
     while (true) {
         FD_ZERO(&read_fds);
         FD_SET(server_fd, &read_fds);
-        LOG_DEBUG("size of client_fds: ", client_fds.size());
+
         for (int fd : client_fds) {
             FD_SET(fd, &read_fds);
         }
         timeval tv{1, 0};
-        LOG_DEBUG("Going to select something");
+        
         int activity = select(max_fd + 1, &read_fds, nullptr, nullptr, &tv);
         if (activity < 0) {
             std::cerr << "select() error\n";
             continue;
         }
-        LOG_DEBUG("selected something");
         // New client connection
         if (FD_ISSET(server_fd, &read_fds)) {
             int client_fd = accept_client();

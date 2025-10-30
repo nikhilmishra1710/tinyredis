@@ -331,9 +331,8 @@ std::optional<std::string> RedisStore::xread(const std::vector<std::string> keys
             inner_response.push_back(*it);
         } else {
             for (const auto &it: entry->stream) {
-                if (it.first.first != id_pair.first && it.first.second != id_pair.second) continue;
+                if ((it.first.first < id_pair.first) || ((it.first.first == id_pair.first) && (it.first.second <= id_pair.second))) continue;
                 inner_response.push_back(it);
-                break;
             }
         }
         response.push_back({key, inner_response});
