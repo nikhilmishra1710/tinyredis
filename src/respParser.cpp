@@ -71,9 +71,10 @@ std::string RESPParser::xread(
     std::string response;
     response += "*" + std::to_string(elements.size()) + CRLF;
     for(const auto ele: elements) {
-        response += bulk_string(ele.first);
         response += "*2" + CRLF;
+        response += bulk_string(ele.first);
         for (const auto el: ele.second) {
+            response += "*2" + CRLF;
             response += bulk_string(std::to_string(el.first.first) + "-" +std::to_string(el.first.second));
             response += "*" + std::to_string(el.second.size() * 2) + CRLF;
             for (const auto &[e1, e2]: el.second) {
