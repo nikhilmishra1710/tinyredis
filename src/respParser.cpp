@@ -63,6 +63,29 @@ std::string RESPParser::stream(
     return response;
 }
 
+std::string RESPParser::xread(
+    std::vector<std::pair<std::string,
+                          std::vector<std::pair<std::pair<uint64_t, uint64_t>,
+                                                std::deque<std::pair<std::string, std::string>>>>>>&
+        elements) {
+    std::string response;
+    response += "*" + std::to_string(elements.size()) + CRLF;
+    for(const auto ele: elements) {
+        response += bulk_string(ele.first);
+        response += "*" + std::to_string(ele.second.size()) + CRLF;
+        for (const auto el: ele.second) {
+            response += bulk_string(std::to_string(el.first.first) + "-" +std::to_string(el.first.second));
+            response += "*" + std::to_string(el.second.size() * 2) + CRLF;
+            for (const auto &[e1, e2]: el.second) {
+                response+=bulk_string(e1);
+                response+=bulk_string(e2);
+            }
+        }
+    }
+
+    return response;
+}
+
 int RESPParser::parse_number(const std::string& input, size_t& pos) {
     size_t end = input.find(CRLF, pos);
     if (end == std::string::npos)

@@ -315,12 +315,13 @@ bool RedisServer::handle_client(int client_fd) {
             const std::string& id = request_array[2];
             std::deque<std::pair<std::string, std::string>> fields;
             for (int i = 3; i < request_array.size(); i+=2) {
-                fields.push_back(std::make_pair(request_array[i], request_array[i + 1]));
+                fields.push_back({request_array[i], request_array[i+1]});
             }
 
             auto [success, reason] = redisStore.xadd(key, id, fields);
             if (success) {
                 response = RESPParser::bulk_string(reason);
+                check_blocked_clients(client_fd, key);
             } else {
                 response = RESPParser::error_string(reason);
             }
@@ -338,6 +339,44 @@ bool RedisServer::handle_client(int client_fd) {
                 response = RESPParser::stream(response_array);
             } catch (std::exception e) {
                 response = RESPParser::error_string(e.what());
+            }
+        }
+    } else if (request_array[0] == "XREAD") {
+        if (request_array.size() < 4) {
+            response = RESPParser::error_string("Wrong number of arguments for the command");
+        } else {
+            int idx = 1;
+            double block_ms = -1;
+            if (request_array[idx] == "BLOCK") {
+                block_ms = std::stod(request_array[idx + 1]);
+                idx += 2;
+            }
+            if (request_array[idx] != "STREAMS") {
+                response = RESPParser::error_string("Invalid arguments for the command");
+            } else {
+                idx++;
+                int size = (request_array.size() - idx) / 2;
+                std::vector<std::string> keys(request_array.begin() + idx,
+                                              request_array.begin() + idx + size);
+                std::vector<std::string> ids(request_array.begin() + idx + size,
+                                             request_array.end());
+
+                LOG_INFO("keys: ", std::to_string(keys.size()),
+                         " ids: ", std::to_string(ids.size()));
+
+                std::optional<std::string> result = redisStore.xread(keys, ids);
+                if (result.has_value()) {
+                    response = result.value();
+                } else {
+                    if (block_ms >= 0) {
+                        for (const auto& key : keys) {
+                            LOG_INFO("Client: ", client_fd, " key: ", key, " is added to blocked");
+                            client_state[client_fd] = {client_fd, key, block_ms,
+                                                       std::chrono::steady_clock::now()};
+                            blocked_clients[key].push_back(client_fd);
+                        }
+                    }
+                }
             }
         }
     } else {

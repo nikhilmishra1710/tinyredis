@@ -19,6 +19,11 @@ class RESPParser {
     static std::string
     stream(const std::vector<std::pair<std::pair<uint64_t, uint64_t>,
                                        std::deque<std::pair<std::string, std::string>>>>& elements);
+    static std::string xread(
+        std::vector<std::pair<
+            std::string, std::vector<std::pair<std::pair<uint64_t, uint64_t>,
+                                               std::deque<std::pair<std::string, std::string>>>>>>&
+            elements);
     static std::vector<std::string> parse_resp(const std::string& resp);
 
   private:

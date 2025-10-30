@@ -34,6 +34,8 @@ class RedisStore {
     std::vector<
         std::pair<std::pair<uint64_t, uint64_t>, std::deque<std::pair<std::string, std::string>>>>
     xrange(const std::string& key, const std::string& start_val, const std::string& end_val);
+    std::optional<std::string> xread(const std::vector<std::string> keys,
+                                     const std::vector<std::string> ids);
 
   private:
     std::unordered_map<std::string, std::shared_ptr<RedisValue>> store;
@@ -47,6 +49,7 @@ class RedisStore {
     std::pair<std::optional<uint64_t>, std::optional<uint64_t>>
     parse_stream_id(const std::string& id);
     std::pair<uint64_t, uint64_t> parse_xrange_stream_id(const std::string& id);
+    std::pair<uint64_t, uint64_t> parse_xread_id(const std::string& id);
     uint64_t now_ms();
 
     bool is_expired(const std::string& key);

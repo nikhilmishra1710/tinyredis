@@ -1,10 +1,12 @@
 #include "include/redisStore.hpp"
 #include "include/logger_macro.hpp"
 #include "include/redisValue.hpp"
+#include "include/respParser.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <exception>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -13,6 +15,7 @@
 #include <string>
 #include <sys/types.h>
 #include <thread>
+#include <utility>
 #include <vector>
 
 RedisStore::RedisStore() : stop_cleaner(false) {
@@ -274,12 +277,14 @@ std::vector<
     std::pair<std::pair<uint64_t, uint64_t>, std::deque<std::pair<std::string, std::string>>>>
 RedisStore::xrange(const std::string& key, const std::string& start_val,
                    const std::string& end_val) {
+    std::shared_lock<std::shared_mutex> read_lock(store_lock);
     std::vector<
         std::pair<std::pair<uint64_t, uint64_t>, std::deque<std::pair<std::string, std::string>>>>
         response;
     std::pair<uint64_t, uint64_t> start = parse_xrange_stream_id(start_val);
     std::pair<uint64_t, uint64_t> end = parse_xrange_stream_id(end_val);
-    LOG_DEBUG("start: ", std::to_string(start.first), " ", std::to_string(start.second), " end: ", std::to_string(end.first), " ", std::to_string(end.second));
+    LOG_DEBUG("start: ", std::to_string(start.first), " ", std::to_string(start.second),
+              " end: ", std::to_string(end.first), " ", std::to_string(end.second));
     if ((start.first > end.first) || (start.first == end.first && start.second > end.second))
         return response;
     std::shared_ptr<StreamValue> entry = std::dynamic_pointer_cast<StreamValue>(store[key]);
@@ -289,7 +294,8 @@ RedisStore::xrange(const std::string& key, const std::string& start_val,
     auto stream = entry->stream;
     for (auto it = stream.begin(); it != stream.end(); it++) {
         auto it_id = it->first;
-        if (it_id.first < start.first || (it_id.first == start.first && it_id.second < start.second)) {
+        if (it_id.first < start.first ||
+            (it_id.first == start.first && it_id.second < start.second)) {
             continue;
         }
         if (it_id.first > end.first || (it_id.first == end.first && it_id.second > end.second)) {
@@ -299,6 +305,44 @@ RedisStore::xrange(const std::string& key, const std::string& start_val,
     }
 
     return response;
+}
+
+std::optional<std::string> RedisStore::xread(const std::vector<std::string> keys,
+                                             const std::vector<std::string> ids) {
+    std::vector<std::pair<std::string,
+                          std::vector<std::pair<std::pair<uint64_t, uint64_t>,
+                                                std::deque<std::pair<std::string, std::string>>>>>>
+        response;
+    for (int i = 0; i < keys.size(); i++) {
+        const std::string& key = keys[i];
+        if (store.find(key) == store.end())
+            continue;
+        std::shared_ptr<StreamValue> entry = std::dynamic_pointer_cast<StreamValue>(store[key]);
+        if (!entry) {
+            continue;
+        }
+        const std::string& id = ids[i];
+        std::pair<uint64_t, uint64_t> id_pair = parse_xread_id(id);
+        std::vector<std::pair<std::pair<uint64_t, uint64_t>,
+                              std::deque<std::pair<std::string, std::string>>>>
+            inner_response;
+        if (id_pair.first == 0 && id_pair.second == 0) {
+            auto it = std::prev(entry->stream.end());
+            inner_response.push_back(*it);
+        } else {
+            for (const auto &it: entry->stream) {
+                if (it.first.first != id_pair.first && it.first.second != id_pair.second) continue;
+                inner_response.push_back(it);
+                break;
+            }
+        }
+        response.push_back({key, inner_response});
+    }
+    if(response.size() > 0){
+    std::string response_str = RESPParser::xread(response);
+
+    return response_str;}
+    return std::nullopt;
 }
 
 // private functions
@@ -357,6 +401,21 @@ std::pair<uint64_t, uint64_t> RedisStore::parse_xrange_stream_id(const std::stri
     }
 
     return curr;
+}
+
+std::pair<uint64_t, uint64_t> RedisStore::parse_xread_id(const std::string& id) {
+    if (id == "$") {
+        return {0, 0};
+    } else {
+        size_t dash_pos = id.find('-');
+        if (dash_pos == std::string::npos)
+            throw std::runtime_error("Invalid stream ID format (missing '-')");
+
+        std::string ms_part = id.substr(0, dash_pos);
+        std::string seq_part = id.substr(dash_pos + 1);
+
+        return {std::stoull(ms_part), std::stoull(seq_part)};
+    }
 }
 
 bool RedisStore::is_expired(const std::string& key) {
