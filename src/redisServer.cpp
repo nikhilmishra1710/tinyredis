@@ -350,7 +350,7 @@ bool RedisServer::handle_client(int client_fd) {
                 block_ms = std::stod(request_array[idx + 1]);
                 idx += 2;
             }
-            if (request_array[idx] != "STREAMS") {
+            if (request_array[idx] != "streams") {
                 response = RESPParser::error_string("Invalid arguments for the command");
             } else {
                 idx++;
