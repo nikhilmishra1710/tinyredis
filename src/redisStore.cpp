@@ -326,7 +326,7 @@ std::optional<std::string> RedisStore::xread(const std::vector<std::string> keys
         std::vector<std::pair<std::pair<uint64_t, uint64_t>,
                               std::deque<std::pair<std::string, std::string>>>>
             inner_response;
-
+        LOG_INFO("key: ", key, " id: ", std::to_string(id_pair.first), " ", std::to_string(id_pair.second));
         for (const auto& it : entry->stream) {
             if ((it.first.first < id_pair.first) ||
                 ((it.first.first == id_pair.first) && (it.first.second <= id_pair.second)))
