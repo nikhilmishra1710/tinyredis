@@ -40,7 +40,7 @@ void RedisServer::start() {
             FD_SET(fd, &read_fds);
         }
         timeval tv{1, 0};
-        
+
         int activity = select(max_fd + 1, &read_fds, nullptr, nullptr, &tv);
         if (activity < 0) {
             std::cerr << "select() error\n";
@@ -313,8 +313,8 @@ bool RedisServer::handle_client(int client_fd) {
             const std::string& key = request_array[1];
             const std::string& id = request_array[2];
             std::deque<std::pair<std::string, std::string>> fields;
-            for (int i = 3; i < request_array.size(); i+=2) {
-                fields.push_back({request_array[i], request_array[i+1]});
+            for (int i = 3; i < request_array.size(); i += 2) {
+                fields.push_back({request_array[i], request_array[i + 1]});
             }
 
             auto [success, reason] = redisStore.xadd(key, id, fields);
@@ -355,6 +355,7 @@ bool RedisServer::handle_client(int client_fd) {
             } else {
                 idx++;
                 int size = (request_array.size() - idx) / 2;
+                LOG_INFO("idx: ", std::to_string(idx), " size: ", std::to_string(size));
                 std::vector<std::string> keys(request_array.begin() + idx,
                                               request_array.begin() + idx + size);
                 std::vector<std::string> ids(request_array.begin() + idx + size,

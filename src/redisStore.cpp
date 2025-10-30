@@ -315,6 +315,7 @@ std::optional<std::string> RedisStore::xread(const std::vector<std::string> keys
         response;
     for (int i = 0; i < keys.size(); i++) {
         const std::string& key = keys[i];
+        LOG_INFO("key: ", key);
         if (store.find(key) == store.end())
             continue;
         std::shared_ptr<StreamValue> entry = std::dynamic_pointer_cast<StreamValue>(store[key]);
