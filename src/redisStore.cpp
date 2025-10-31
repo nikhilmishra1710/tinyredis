@@ -323,19 +323,20 @@ std::optional<std::string> RedisStore::xread(const std::vector<std::string> keys
             continue;
         }
         const std::string& id = ids[i];
-        std::pair<uint64_t, uint64_t> id_pair = parse_xread_id(id);
+        std::pair<uint64_t, uint64_t> id_pair = parse_xread_id(key, id);
         std::vector<std::pair<std::pair<uint64_t, uint64_t>,
                               std::deque<std::pair<std::string, std::string>>>>
             inner_response;
-        LOG_INFO("key: ", key, " id: ", std::to_string(id_pair.first), " ", std::to_string(id_pair.second));
+        LOG_INFO("key: ", key, " id: ", std::to_string(id_pair.first), " ",
+                 std::to_string(id_pair.second));
         for (const auto& it : entry->stream) {
             if ((it.first.first < id_pair.first) ||
                 ((it.first.first == id_pair.first) && (it.first.second <= id_pair.second)))
                 continue;
             inner_response.push_back(it);
         }
-        if(inner_response.size()> 0)
-        response.push_back({key, inner_response});
+        if (inner_response.size() > 0)
+            response.push_back({key, inner_response});
     }
     if (response.size() > 0) {
         std::string response_str = RESPParser::xread(response);
@@ -343,6 +344,20 @@ std::optional<std::string> RedisStore::xread(const std::vector<std::string> keys
         return response_str;
     }
     return std::nullopt;
+}
+
+std::pair<uint64_t, uint64_t> RedisStore::get_max_xread_id(const std::string& key) {
+    if (store.find(key) == store.end())
+        return {0, 0};
+
+    std::shared_ptr<StreamValue> entry = std::dynamic_pointer_cast<StreamValue>(store[key]);
+    if (!entry) {
+        return {0, 0};
+    }
+
+    auto last_pair = std::prev(entry->stream.end())->first;
+
+    return last_pair;
 }
 
 // private functions
@@ -403,9 +418,9 @@ std::pair<uint64_t, uint64_t> RedisStore::parse_xrange_stream_id(const std::stri
     return curr;
 }
 
-std::pair<uint64_t, uint64_t> RedisStore::parse_xread_id(const std::string& id) {
+std::pair<uint64_t, uint64_t> RedisStore::parse_xread_id(const std::string& key, const std::string& id) {
     if (id == "$") {
-        return {0, 0};
+        return get_max_xread_id(key);
     } else {
         size_t dash_pos = id.find('-');
         if (dash_pos == std::string::npos)

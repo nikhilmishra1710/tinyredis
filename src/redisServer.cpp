@@ -376,7 +376,7 @@ bool RedisServer::handle_client(int client_fd) {
                             for (int i = 0; i < keys.size(); i++) {
                                 LOG_INFO("Client: ", client_fd, " key: ", keys[i],
                                          " is added to blocked");
-                                auto id = redisStore.parse_xread_id(ids[i]);
+                                auto id = redisStore.parse_xread_id(keys[i], ids[i]);
                                 client_state[client_fd] = {client_fd,
                                                            keys[i],
                                                            id,
