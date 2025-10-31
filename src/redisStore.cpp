@@ -334,7 +334,7 @@ std::optional<std::string> RedisStore::xread(const std::vector<std::string> keys
                 continue;
             inner_response.push_back(it);
         }
-
+        if(inner_response.size()> 0)
         response.push_back({key, inner_response});
     }
     if (response.size() > 0) {
