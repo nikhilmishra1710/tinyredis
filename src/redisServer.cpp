@@ -86,7 +86,7 @@ void RedisServer::start() {
                 }
             }
         }
-        LOG_DEBUG("To unblock size: ", to_unblock.size());
+
         if (!to_unblock.empty()) {
             for (int fd : to_unblock) {
                 auto& state = client_state[fd];
@@ -281,8 +281,12 @@ bool RedisServer::handle_client(int client_fd) {
                     response = RESPParser::array({key, val.value()});
                 } else {
                     LOG_INFO("Client: ", client_fd, " key: ", key, " is added to blocked");
-                    client_state[client_fd] = {client_fd, key, timeout_seconds,
-                                               std::chrono::steady_clock::now()};
+                    client_state[client_fd] = {client_fd,
+                                               key,
+                                               {0, 0},
+                                               timeout_seconds,
+                                               std::chrono::steady_clock::now(),
+                                               BlockType::BLPOP};
                     blocked_clients[key].push_back(client_fd);
                     return true;
                 }
@@ -363,19 +367,29 @@ bool RedisServer::handle_client(int client_fd) {
 
                 LOG_INFO("keys: ", std::to_string(keys.size()),
                          " ids: ", std::to_string(ids.size()));
-
-                std::optional<std::string> result = redisStore.xread(keys, ids);
-                if (result.has_value()) {
-                    response = result.value();
-                } else {
-                    if (block_ms >= 0) {
-                        for (const auto& key : keys) {
-                            LOG_INFO("Client: ", client_fd, " key: ", key, " is added to blocked");
-                            client_state[client_fd] = {client_fd, key, block_ms,
-                                                       std::chrono::steady_clock::now()};
-                            blocked_clients[key].push_back(client_fd);
+                try {
+                    std::optional<std::string> result = redisStore.xread(keys, ids);
+                    if (result.has_value()) {
+                        response = result.value();
+                    } else {
+                        if (block_ms >= 0) {
+                            for (int i = 0; i < keys.size(); i++) {
+                                LOG_INFO("Client: ", client_fd, " key: ", keys[i],
+                                         " is added to blocked");
+                                auto id = redisStore.parse_xread_id(ids[i]);
+                                client_state[client_fd] = {client_fd,
+                                                           keys[i],
+                                                           id,
+                                                           block_ms / 1000,
+                                                           std::chrono::steady_clock::now(),
+                                                           BlockType::XREAD};
+                                blocked_clients[keys[i]].push_back(client_fd);
+                            }
                         }
                     }
+                } catch (std::exception& e) {
+                    LOG_ERROR("XREAD error: ", e.what());
+                    response = RESPParser::error_string(e.what());
                 }
             }
         }
@@ -397,16 +411,31 @@ void RedisServer::check_blocked_clients(int client_fd, const std::string& key) {
     dq.pop_front();
     ClientState state = client_state[front];
     std::string wait_response;
-    if (auto val = redisStore.lpop(key, 1)) {
-        LOG_INFO("BLPOP woke client: ", state.client_fd, " key: ", key, " value: ", val.value()[0]);
-        wait_response = RESPParser::array({key, val.value()[0]});
+    bool success = false;
+    if (BlockType::XREAD == state.block_type) {
+        if (auto val = redisStore.xread({state.key}, {std::to_string(state.id.first) + "-" +
+                                                      std::to_string(state.id.second)})) {
+            LOG_INFO("XREAD woke client: ", state.client_fd, " key: ", key,
+                     " value: ", val.value());
+            send(state.client_fd, val.value().c_str(), val.value().size(), 0);
+            success = true;
+        }
+    } else {
+        if (auto val = redisStore.lpop(key, 1)) {
+            LOG_INFO("BLPOP woke client: ", state.client_fd, " key: ", key,
+                     " value: ", val.value()[0]);
+            wait_response = RESPParser::array({key, val.value()[0]});
+            send(state.client_fd, wait_response.c_str(), wait_response.size(), 0);
+            success = true;
+        }
     }
-    send(state.client_fd, wait_response.c_str(), wait_response.size(), 0);
-    client_state.erase(state.client_fd);
+    if (success) {
+        client_state.erase(state.client_fd);
 
-    if (it->second.empty()) {
-        blocked_clients.erase(it);
+        if (it->second.empty()) {
+            blocked_clients.erase(it);
+        }
+
+        LOG_DEBUG("Size of key: ", key, " size: ", dq.size());
     }
-
-    LOG_DEBUG("Size of key: ", key, " size: ", dq.size());
 }

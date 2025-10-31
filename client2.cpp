@@ -47,8 +47,8 @@ int main() {
 
   // Read response
   std::vector<std::string> request = {
-      "*3\r\n$5\r\nRPUSH\r\n$5\r\nlist1\r\n$4\r\nfoo1\r\n",
-  };
+        "*5\r\n$4\r\nXADD\r\n$4\r\nbkey\r\n$3\r\n1-*\r\n$3\r\nfo1\r\n$3\r\nbar",
+        };
   for (int i = 0; i < request.size(); i++) {
     send(sock_fd, request[i].c_str(), request[i].size(), 0);
     char buffer[1024] = {0};

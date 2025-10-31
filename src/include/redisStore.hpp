@@ -37,6 +37,8 @@ class RedisStore {
     std::optional<std::string> xread(const std::vector<std::string> keys,
                                      const std::vector<std::string> ids);
 
+    std::pair<uint64_t, uint64_t> parse_xread_id(const std::string& id);
+
   private:
     std::unordered_map<std::string, std::shared_ptr<RedisValue>> store;
     std::unordered_map<std::string, std::chrono::steady_clock::time_point> expiry;
@@ -49,7 +51,6 @@ class RedisStore {
     std::pair<std::optional<uint64_t>, std::optional<uint64_t>>
     parse_stream_id(const std::string& id);
     std::pair<uint64_t, uint64_t> parse_xrange_stream_id(const std::string& id);
-    std::pair<uint64_t, uint64_t> parse_xread_id(const std::string& id);
     uint64_t now_ms();
 
     bool is_expired(const std::string& key);
