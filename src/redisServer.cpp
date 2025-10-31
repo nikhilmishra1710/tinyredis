@@ -350,7 +350,7 @@ bool RedisServer::handle_client(int client_fd) {
         } else {
             int idx = 1;
             double block_ms = -1;
-            if (request_array[idx] == "BLOCK") {
+            if (request_array[idx] == "block") {
                 block_ms = std::stod(request_array[idx + 1]);
                 idx += 2;
             }
