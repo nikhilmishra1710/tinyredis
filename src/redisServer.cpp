@@ -393,7 +393,19 @@ bool RedisServer::handle_client(int client_fd) {
                 }
             }
         }
-    } else {
+    } else if (request_array[0] == "INCR") {
+        if (request_array.size() != 2) {
+            response = RESPParser::error_string("Wrong number of arguments for command");
+        } else {
+            auto [valid, resp] = redisStore.incr(request_array[1]);
+            if (!valid) {
+                response = RESPParser::error_string("value is not an integer or out of range");
+            } else {
+                response = RESPParser::number(resp);
+            }
+        }
+    }
+    else {
         response = "-ERR unknown command\r\n";
     }
 

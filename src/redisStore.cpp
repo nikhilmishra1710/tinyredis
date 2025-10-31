@@ -346,6 +346,25 @@ std::optional<std::string> RedisStore::xread(const std::vector<std::string> keys
     return std::nullopt;
 }
 
+std::pair<bool, long long> RedisStore::incr(const std::string& key) {
+    if (store.find(key) == store.end()) {
+        store[key] = std::make_shared<StringValue>("1");
+        return {true, 1};
+    }
+
+    try {
+        std::shared_ptr<StringValue> entry = std::dynamic_pointer_cast<StringValue>(store[key]);
+        if (!entry)
+            throw std::runtime_error("Not a int type value");
+        long long num = std::stoll(entry->data);
+        num++;
+        entry->data = std::to_string(num);
+        return {true, num};
+    } catch (...) {
+        return {false, -1};
+    }
+}
+
 std::pair<uint64_t, uint64_t> RedisStore::get_max_xread_id(const std::string& key) {
     if (store.find(key) == store.end())
         return {0, 0};
@@ -418,7 +437,8 @@ std::pair<uint64_t, uint64_t> RedisStore::parse_xrange_stream_id(const std::stri
     return curr;
 }
 
-std::pair<uint64_t, uint64_t> RedisStore::parse_xread_id(const std::string& key, const std::string& id) {
+std::pair<uint64_t, uint64_t> RedisStore::parse_xread_id(const std::string& key,
+                                                         const std::string& id) {
     if (id == "$") {
         return get_max_xread_id(key);
     } else {
