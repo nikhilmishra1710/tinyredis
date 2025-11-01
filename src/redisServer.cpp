@@ -161,7 +161,7 @@ bool RedisServer::handle_client(int client_fd) {
     ClientState& state = client_state[client_fd];
 
     if (state.multi) {
-        if (request_array[0] != "EXEC" || request_array[0] != "DISCARD") {
+        if (request_array[0] != "EXEC" && request_array[0] != "DISCARD") {
             state.commands.push_back(request_array);
             response = RESPParser::simple_string("QUEUED");
             send(client_fd, response.c_str(), response.size(), 0);
