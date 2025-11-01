@@ -60,7 +60,8 @@ void RedisServer::start() {
         for (auto it = client_fds.begin(); it != client_fds.end();) {
             int fd = *it;
             if (FD_ISSET(fd, &read_fds)) {
-                if (client_state.find(fd) != client_state.end()) {
+                auto client_state_fd = client_state.find(fd);
+                if (client_state_fd != client_state.end() && client_state_fd->second.block_type != BlockType::NONE) {
                     it++;
                     continue;
                 }
