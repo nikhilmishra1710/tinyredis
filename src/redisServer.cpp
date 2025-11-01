@@ -40,17 +40,16 @@ void RedisServer::start() {
     std::vector<int> client_fds;
 
     LOG_INFO("Server listening on port: ", port);
-
+    int master_fd = repl.getFd();
     while (true) {
-        int master_fd = repl.getFd();
-
+        
         FD_ZERO(&read_fds);
         FD_ZERO(&write_fds);
         FD_SET(server_fd, &read_fds);
-
+        
         if (role == ServerRole::SLAVE && master_fd > 0) {
-            FD_SET(master_fd, &read_fds);
             FD_SET(master_fd, &write_fds);
+            FD_SET(master_fd, &read_fds);
             max_fd = std::max(max_fd, master_fd);
         }
 
@@ -95,11 +94,8 @@ void RedisServer::start() {
             ++it;
         }
 
-        if(role == ServerRole::SLAVE && master_fd > 0 && FD_ISSET(master_fd, &write_fds)) {
-            repl.sendData();
-        }
-        if(role == ServerRole::SLAVE && master_fd > 0 && FD_ISSET(master_fd, &read_fds)) {
-            repl.handleReadableFd();
+        if (role == ServerRole::SLAVE && master_fd > 0 && FD_ISSET(master_fd, &read_fds)) {
+            repl.handleMasterIO();
         }
 
         auto now = std::chrono::steady_clock::now();
@@ -214,6 +210,9 @@ bool RedisServer::handle_client(int client_fd) {
         temp += "master_replid:" + master_repl_id + "\n";
         temp += "master_repl_offset:" + std::to_string(master_repl_offset);
         response = RESPParser::bulk_string(temp);
+    } else if (request_array[0] == "REPLCONF") {
+        response = RESPParser::simple_string("OK");
+        LOG_INFO("REPLConf: ", response);
     } else {
         response = execute_command(client_fd, request_array);
     }

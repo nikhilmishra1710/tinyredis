@@ -31,70 +31,92 @@ bool ReplicationManager::connectToMaster(const std::string& host, int port) {
 
     LOG_INFO("Connected to master: ", host, ":", std::to_string(port));
     fcntl(master.fd, F_SETFL, O_NONBLOCK);
-    master.state = ReplState::WAIT_CONNECT;
+    master.state = ReplState::WAIT_PONG;
+    sendCommand("*1\r\n$4\r\nPING\r\n");
     return true;
 }
 
-void ReplicationManager::sendData() {
+bool ReplicationManager::sendCommand(const std::string& cmd) {
     if (master.fd < 0)
-        return;
-
-    if (master.state == ReplState::WAIT_CONNECT) {
-        int err = 0;
-        socklen_t len = sizeof(err);
-        getsockopt(master.fd, SOL_SOCKET, SO_ERROR, &err, &len);
-
-        if (err == 0) {
-            std::cout << "[Replication] Master connected!\n";
-            master.state = ReplState::SEND_PING;
-            std::string ping = "*1\r\n$4\r\nPING\r\n";
-            send(master.fd, ping.c_str(), ping.size(), 0);
-            master.state = ReplState::WAIT_PONG;
-        } else {
-            LOG_ERROR("[Replication] Connect failed: ", std::to_string(err));
-            closeConnection();
-        }
+        return false;
+    ssize_t n = send(master.fd, cmd.c_str(), cmd.size(), 0);
+    if (n < 0) {
+        LOG_ERROR("Failed to send command: ", std::to_string(errno));
+        return false;
     }
+    LOG_DEBUG("[Replication]: Sent command: ", cmd.substr(0, cmd.size() - 2));
+    return true;
 }
 
-void ReplicationManager::handleReadableFd() {
-    if (master.fd < 0)
-        return;
-
+bool ReplicationManager::readFromMaster() {
     char buf[1024];
-    int n = recv(master.fd, buf, sizeof(buf) - 1, 0);
-    if (n <= 0) {
-        LOG_ERROR("[Replication] Master disconnected", std::to_string(master.fd));
-        closeConnection();
-        return;
-    }
-
+    ssize_t n = recv(master.fd, buf, sizeof(buf) - 1, 0);
+    if (n <= 0)
+        return false;
     buf[n] = '\0';
-    master.recv_buf += buf;
-    processIncomingData();
+    master.recv_buffer.append(buf);
+    // process full RESP replies terminated with CRLF
+    size_t pos;
+    while ((pos = master.recv_buffer.find("\r\n")) != std::string::npos) {
+        std::string line = master.recv_buffer.substr(0, pos);
+        master.recv_buffer.erase(0, pos + 2);
+        advanceHandshake(line);
+    }
+    return true;
 }
 
-void ReplicationManager::processIncomingData() {
-    if (master.state == ReplState::WAIT_PONG &&
-        master.recv_buf.find("+PONG") != std::string::npos) {
-        LOG_INFO("[Replication] Got PONG, sending REPLCONF");
-        // std::string replconf = "*3\r\n$8\r\nREPLCONF\r\n$14\r\nlistening-port\r\n$4\r\n6380\r\n";
-        // send(master.fd, replconf.c_str(), replconf.size(), 0);
-        master.state = ReplState::WAIT_REPLCONF_ACK;
-        master.recv_buf.clear();
-    } else if (master.state == ReplState::WAIT_REPLCONF_ACK &&
-               master.recv_buf.find("+OK") != std::string::npos) {
-        LOG_INFO("[Replication] Got REPLCONF ACK, sending PSYNC");
-        std::string psync = "*3\r\n$5\r\nPSYNC\r\n$1\r\n?\r\n$2\r\n-1\r\n";
-        send(master.fd, psync.c_str(), psync.size(), 0);
-        master.state = ReplState::WAIT_PSYNC_ACK;
-        master.recv_buf.clear();
-    } else if (master.state == ReplState::WAIT_PSYNC_ACK &&
-               master.recv_buf.find("+FULLRESYNC") != std::string::npos) {
-        LOG_INFO("[Replication] PSYNC successful — replication synced!");
-        master.state = ReplState::SYNCED;
-        master.recv_buf.clear();
+void ReplicationManager::advanceHandshake(const std::string& reply) {
+    LOG_INFO("Master replied: ", reply);
+
+    switch (master.state) {
+    case ReplState::WAIT_PONG:
+        if (reply == "+PONG") {
+            sendCommand("*3\r\n$8\r\nREPLCONF\r\n$14\r\nlistening-port\r\n$" +
+                        std::to_string(std::to_string(port).size()) + "\r\n" +
+                        std::to_string(port) + "\r\n");
+            master.state = ReplState::WAIT_REPLCONF_ACK;
+        }
+        break;
+
+    case ReplState::WAIT_REPLCONF_ACK:
+        if (reply == "+OK") {
+            sendCommand("*3\r\n$8\r\nREPLCONF\r\n$4\r\ncapa\r\n$6\r\npsync2\r\n");
+            master.state = ReplState::WAIT_REPLCONF_CAPA_ACK;
+        }
+        break;
+
+    case ReplState::WAIT_REPLCONF_CAPA_ACK:
+        if (reply == "+OK") {
+            // sendCommand("PSYNC ? -1\r\n");
+            master.state = ReplState::WAIT_PSYNC_ACK;
+        }
+        break;
+
+    case ReplState::WAIT_PSYNC_ACK:
+        if (reply.find("+FULLRESYNC") == 0) {
+            LOG_INFO("Full resync started: ", reply);
+            master.state = ReplState::SYNCED;
+            // You could read mock data now
+        }
+        break;
+
+    case ReplState::SYNCED:
+        if (reply.find("$") == 0) { // fake snapshot data
+            LOG_INFO("Received snapshot: ", reply);
+            master.state = ReplState::CONNECTED;
+            LOG_INFO("Replication handshake complete!");
+        }
+        break;
+
+    default:
+        break;
     }
+}
+
+void ReplicationManager::handleMasterIO() {
+    if (master.fd < 0)
+        return;
+    readFromMaster();
 }
 
 void ReplicationManager::closeConnection() {
@@ -102,8 +124,4 @@ void ReplicationManager::closeConnection() {
         close(master.fd);
     master.fd = -1;
     master.state = ReplState::DISCONNECTED;
-}
-
-bool ReplicationManager::isConnected() {
-    return master.fd >= 0 && master.state == ReplState::SYNCED;
 }
