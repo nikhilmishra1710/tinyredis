@@ -185,9 +185,10 @@ bool RedisServer::handle_client(int client_fd) {
     }
 
     if (request_array[0] == "info" || request_array[0] == "INFO") {
-        response = RESPParser::bulk_string("role:" + role);
-        response += RESPParser::bulk_string("master_replid:" + master_repl_id);
-        response += RESPParser::bulk_string("master_repl_offset:" + std::to_string(master_repl_offset));
+        std::string temp = "role:" + role +"\n";
+        temp += "master_replid:" + master_repl_id + "\n";
+        temp += "master_repl_offset:" + std::to_string(master_repl_offset);
+        response = RESPParser::bulk_string(temp);
     } else {
         response = execute_command(client_fd, request_array);
     }
