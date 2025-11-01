@@ -213,7 +213,10 @@ bool RedisServer::handle_client(int client_fd) {
     } else if (request_array[0] == "REPLCONF") {
         response = RESPParser::simple_string("OK");
         LOG_INFO("REPLConf: ", response);
-    } else {
+    } else if (request_array[0] == "PSYNC") {
+        response = RESPParser::simple_string("FULLRESYNC "+master_repl_id+" "+std::to_string(master_repl_offset));
+    } 
+    else {
         response = execute_command(client_fd, request_array);
     }
     send(client_fd, response.c_str(), response.size(), 0);

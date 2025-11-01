@@ -87,7 +87,7 @@ void ReplicationManager::advanceHandshake(const std::string& reply) {
 
     case ReplState::WAIT_REPLCONF_CAPA_ACK:
         if (reply == "+OK") {
-            // sendCommand("PSYNC ? -1\r\n");
+            sendCommand("*3\r\n$5\r\nPSYNC\r\n$1\r\n?\r\n$2\r\n-1\r\n");
             master.state = ReplState::WAIT_PSYNC_ACK;
         }
         break;
