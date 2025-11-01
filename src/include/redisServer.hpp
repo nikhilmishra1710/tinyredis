@@ -32,6 +32,7 @@ class RedisServer {
 
   private:
     int port;
+    std::string role;
     int server_fd;
     RedisStore& redisStore;
     std::unordered_map<int, ClientState> client_state;

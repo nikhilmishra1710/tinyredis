@@ -20,7 +20,8 @@
 #include <utility>
 #include <vector>
 
-RedisServer::RedisServer(int port_, RedisStore& store_) : port(port_), redisStore(store_) {};
+RedisServer::RedisServer(int port_, RedisStore& store_)
+    : port(port_), redisStore(store_), role("master") {};
 
 void RedisServer::start() {
     setup_server_socket();
@@ -61,7 +62,8 @@ void RedisServer::start() {
             int fd = *it;
             if (FD_ISSET(fd, &read_fds)) {
                 auto client_state_fd = client_state.find(fd);
-                if (client_state_fd != client_state.end() && client_state_fd->second.block_type != BlockType::NONE) {
+                if (client_state_fd != client_state.end() &&
+                    client_state_fd->second.block_type != BlockType::NONE) {
                     it++;
                     continue;
                 }
@@ -169,7 +171,11 @@ bool RedisServer::handle_client(int client_fd) {
         }
     }
 
-    response = execute_command(client_fd, request_array);
+    if (request_array[0] == "info" || request_array[0] == "INFO") {
+        response = RESPParser::bulk_string("role:" + role);
+    } else {
+        response = execute_command(client_fd, request_array);
+    }
     send(client_fd, response.c_str(), response.size(), 0);
 
     return true;
@@ -439,8 +445,8 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
         std::vector<std::string> responses;
         ClientState& state = client_state[client_fd];
         if (state.multi) {
-            
-            response = "*"+std::to_string(state.commands.size()) + "\r\n";
+
+            response = "*" + std::to_string(state.commands.size()) + "\r\n";
             for (const auto cmd : state.commands) {
                 response += execute_command(client_fd, cmd);
             }
