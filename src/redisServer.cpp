@@ -144,7 +144,6 @@ int RedisServer::accept_client() {
 // Returns true if client still connected, false if disconnected
 bool RedisServer::handle_client(int client_fd) {
     char buffer[1024] = {0};
-    LOG_INFO("Listening from FD=", client_fd);
     int bytes = recv(client_fd, buffer, sizeof(buffer) - 1, 0);
     if (bytes <= 0)
         return false; // disconnected
@@ -156,6 +155,26 @@ bool RedisServer::handle_client(int client_fd) {
 
     std::string response;
     std::vector<std::string> request_array = RESPParser::parse_resp(request);
+
+    ClientState& state = client_state[client_fd];
+
+    if (state.multi) {
+        if (request_array[0] != "EXEC") {
+            state.commands.push_back(request_array);
+            response = RESPParser::simple_string("QUEUED");
+            send(client_fd, response.c_str(), response.size(), 0);
+            return true;
+        }
+    }
+
+    response = execute_command(client_fd, request_array);
+    send(client_fd, response.c_str(), response.size(), 0);
+
+    return true;
+}
+
+std::string RedisServer::execute_command(int client_fd, std::vector<std::string> request_array) {
+    std::string response;
     if (request_array.size() <= 0)
         throw std::runtime_error("Malformed request");
     if (request_array[0] == "PING") {
@@ -288,7 +307,7 @@ bool RedisServer::handle_client(int client_fd) {
                                                std::chrono::steady_clock::now(),
                                                BlockType::BLPOP};
                     blocked_clients[key].push_back(client_fd);
-                    return true;
+                    return "";
                 }
             } catch (...) {
                 response = RESPParser::error_string("Invalid timeout value for BLPOP");
@@ -384,6 +403,7 @@ bool RedisServer::handle_client(int client_fd) {
                                                            std::chrono::steady_clock::now(),
                                                            BlockType::XREAD};
                                 blocked_clients[keys[i]].push_back(client_fd);
+                                return "";
                             }
                         }
                     }
@@ -404,13 +424,40 @@ bool RedisServer::handle_client(int client_fd) {
                 response = RESPParser::number(resp);
             }
         }
-    }
-    else {
+    } else if (request_array[0] == "MULTI") {
+        if (request_array.size() != 0) {
+            response = RESPParser::error_string("Wrong number of arguments for command");
+        } else {
+            ClientState state = {client_fd,       "",   {}, 0, std::chrono::steady_clock::now(),
+                                 BlockType::NONE, true, {}};
+            client_state[client_fd] = state;
+            response = RESPParser::simple_string("OK");
+        }
+    } else if (request_array[0] == "EXEC") {
+        std::vector<std::string> responses;
+        ClientState& state = client_state[client_fd];
+        if (state.multi) {
+            for (const auto cmd : state.commands) {
+                responses.push_back(execute_command(client_fd, cmd));
+            }
+            response = RESPParser::array(responses);
+        } else {
+            response = RESPParser::error_string("EXEC without MULTI");
+        }
+        client_state.erase(client_fd);
+    } else if (request_array[0] == "DISCARD") {
+        ClientState& state = client_state[client_fd];
+        if (state.multi) {
+            response = RESPParser::simple_string("OK");
+        } else {
+            response = RESPParser::error_string("DISCARD without MULTI");
+        }
+        client_state.erase(client_fd);
+    } else {
         response = "-ERR unknown command\r\n";
     }
 
-    send(client_fd, response.c_str(), response.size(), 0);
-    return true;
+    return response;
 }
 
 void RedisServer::check_blocked_clients(int client_fd, const std::string& key) {

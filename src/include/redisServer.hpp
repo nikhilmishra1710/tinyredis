@@ -10,8 +10,9 @@
 #include <sys/types.h>
 #include <unistd.h>
 #include <unordered_map>
+#include <vector>
 
-enum class BlockType{ BLPOP, XREAD, NONE };
+enum class BlockType { BLPOP, XREAD, NONE };
 
 struct ClientState {
     int client_fd;
@@ -20,6 +21,8 @@ struct ClientState {
     double timeout;
     std::chrono::steady_clock::time_point start;
     BlockType block_type = BlockType::NONE;
+    bool multi = false;
+    std::vector<std::vector<std::string>> commands;
 };
 
 class RedisServer {
@@ -39,6 +42,7 @@ class RedisServer {
 
     // Returns true if client still connected, false if disconnected
     bool handle_client(int client_fd);
+    std::string execute_command(int client_fd, std::vector<std::string> request_array);
 
     void check_blocked_clients(int client_fd, const std::string& key);
 };
