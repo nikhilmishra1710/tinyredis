@@ -439,7 +439,7 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
         std::vector<std::string> responses;
         ClientState& state = client_state[client_fd];
         if (state.multi) {
-            responses.push_back(RESPParser::simple_string("OK"));
+            
             for (const auto cmd : state.commands) {
                 responses.push_back(execute_command(client_fd, cmd));
             }
