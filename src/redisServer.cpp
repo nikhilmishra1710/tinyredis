@@ -1,6 +1,7 @@
 #include "include/redisServer.hpp"
 #include "include/logger_macro.hpp"
 #include "include/redisStore.hpp"
+#include "include/replicationManager.hpp"
 #include "include/respParser.hpp"
 #include <algorithm>
 #include <arpa/inet.h>
@@ -14,31 +15,44 @@
 #include <netinet/in.h>
 #include <stdexcept>
 #include <string>
+#include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
 #include <utility>
 #include <vector>
 
-RedisServer::RedisServer(int port_, RedisStore& store_)
-    : port(port_), redisStore(store_), role("master") {
+RedisServer::RedisServer(int port_, RedisStore& store_, ReplicationManager& repl_)
+    : port(port_), redisStore(store_), repl(repl_), role(ServerRole::MASTER) {
     master_repl_id = "8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb";
     master_repl_offset = 0;
 };
 
 void RedisServer::start() {
     setup_server_socket();
-
+    if (role == ServerRole::SLAVE) {
+        repl.connectToMaster(master_port.first, master_port.second);
+    }
     fd_set read_fds;
+    fd_set write_fds;
     int max_fd = server_fd;
 
     std::vector<int> client_fds;
 
-    LOG_DEBUG("Server listening on port: ", port);
+    LOG_INFO("Server listening on port: ", port);
 
     while (true) {
+        int master_fd = repl.getFd();
+
         FD_ZERO(&read_fds);
+        FD_ZERO(&write_fds);
         FD_SET(server_fd, &read_fds);
+
+        if (role == ServerRole::SLAVE && master_fd > 0) {
+            FD_SET(master_fd, &read_fds);
+            FD_SET(master_fd, &write_fds);
+            max_fd = std::max(max_fd, master_fd);
+        }
 
         for (int fd : client_fds) {
             FD_SET(fd, &read_fds);
@@ -80,6 +94,14 @@ void RedisServer::start() {
             }
             ++it;
         }
+
+        if(role == ServerRole::SLAVE && master_fd > 0 && FD_ISSET(master_fd, &write_fds)) {
+            repl.sendData();
+        }
+        if(role == ServerRole::SLAVE && master_fd > 0 && FD_ISSET(master_fd, &read_fds)) {
+            repl.handleReadableFd();
+        }
+
         auto now = std::chrono::steady_clock::now();
         std::vector<int> to_unblock;
         for (auto& [fd, state] : client_state) {
@@ -113,11 +135,14 @@ void RedisServer::start() {
 
 void RedisServer::setup_master_server(const std::string& master) {
     size_t space = master.find(" ");
+    if (space == std::string::npos) {
+        master_port = {"", -1};
+        return;
+    }
     std::string host = master.substr(0, space);
     std::string port = master.substr(space + 1);
-
-    master_server = {host, std::stoi(port)};
-    role = "slave";
+    master_port = {host, std::stoi(port)};
+    role = ServerRole::SLAVE;
     LOG_INFO("Master server host: ", host, " port: ", port);
 }
 
@@ -185,7 +210,7 @@ bool RedisServer::handle_client(int client_fd) {
     }
 
     if (request_array[0] == "info" || request_array[0] == "INFO") {
-        std::string temp = "role:" + role +"\n";
+        std::string temp = "role:" + role_map.at(role) + "\n";
         temp += "master_replid:" + master_repl_id + "\n";
         temp += "master_repl_offset:" + std::to_string(master_repl_offset);
         response = RESPParser::bulk_string(temp);

@@ -1,4 +1,5 @@
 #include "redisStore.hpp"
+#include "replicationManager.hpp"
 #include <arpa/inet.h>
 #include <chrono>
 #include <cstring>
@@ -11,6 +12,11 @@
 #include <unistd.h>
 #include <unordered_map>
 #include <vector>
+
+enum class ServerRole { MASTER, SLAVE };
+
+const std::unordered_map<ServerRole, std::string> role_map = {{ServerRole::MASTER, "master"},
+                                              {ServerRole::SLAVE, "slave"}};
 
 enum class BlockType { BLPOP, XREAD, NONE };
 
@@ -27,18 +33,21 @@ struct ClientState {
 
 class RedisServer {
   public:
-    RedisServer(int port, RedisStore& store_);
+    RedisServer(int port, RedisStore& store_, ReplicationManager& repl_);
     void start();
-    void setup_master_server(const std::string &master);
+    void setup_master_server(const std::string& master);
 
   private:
     int port;
-    std::pair<std::string, int> master_server;
-    std::string role;
+    ServerRole role;
     std::string master_repl_id;
+    std::pair<std::string, int> master_port;
     int master_repl_offset;
     int server_fd;
+
     RedisStore& redisStore;
+    ReplicationManager& repl;
+
     std::unordered_map<int, ClientState> client_state;
     std::unordered_map<std::string, std::deque<int>> blocked_clients;
 

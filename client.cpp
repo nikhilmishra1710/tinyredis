@@ -19,7 +19,7 @@ int main(int argc, char* argv[]) {
     std::cerr << std::unitbuf;
 
     const char* server_ip = "127.0.0.1"; // localhost
-    int server_port = 6379;
+    int server_port = 6370;
 
     int sock_fd = socket(AF_INET, SOCK_STREAM, 0);
     if (sock_fd < 0) {

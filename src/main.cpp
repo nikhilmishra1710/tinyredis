@@ -1,6 +1,7 @@
 #include "include/logger_macro.hpp"
 #include "include/redisServer.hpp"
 #include "include/redisStore.hpp"
+#include "include/replicationManager.hpp"
 
 int main(int argc, char* argv[]) {
     LOG_DEBUG("Starting Redis Server");
@@ -16,7 +17,8 @@ int main(int argc, char* argv[]) {
         }
     }
     RedisStore store;
-    RedisServer server(port, store);
+    ReplicationManager repl;
+    RedisServer server(port, store, repl);
     if(!master.empty()) {
         server.setup_master_server(master);
     }
