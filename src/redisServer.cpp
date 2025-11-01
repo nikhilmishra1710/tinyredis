@@ -77,9 +77,10 @@ void RedisServer::start() {
         auto now = std::chrono::steady_clock::now();
         std::vector<int> to_unblock;
         for (auto& [fd, state] : client_state) {
-            LOG_DEBUG("Checking blocked client: ", fd, " key: ", state.key,
-                      " timeout: ", state.timeout);
+
             if (state.key != "" && state.timeout > 0) {
+                LOG_DEBUG("Checking blocked client: ", fd, " key: ", state.key,
+                          " timeout: ", state.timeout);
                 double elapsed = std::chrono::duration<double>(now - state.start).count();
                 if (elapsed >= state.timeout) {
                     to_unblock.push_back(fd);
