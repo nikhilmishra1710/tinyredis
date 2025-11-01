@@ -29,9 +29,11 @@ class RedisServer {
   public:
     RedisServer(int port, RedisStore& store_);
     void start();
+    void setup_master_server(const std::string &master);
 
   private:
     int port;
+    std::pair<std::string, int> master_server;
     std::string role;
     int server_fd;
     RedisStore& redisStore;

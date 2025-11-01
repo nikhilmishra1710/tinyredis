@@ -108,6 +108,16 @@ void RedisServer::start() {
     }
 }
 
+void RedisServer::setup_master_server(const std::string& master) {
+    size_t space = master.find(" ");
+    std::string host = master.substr(0, space);
+    std::string port = master.substr(space + 1);
+
+    master_server = {host, std::stoi(port)};
+    role = "slave";
+    LOG_INFO("Master server host: ", host, " port: ", port);
+}
+
 void RedisServer::setup_server_socket() {
     server_fd = socket(AF_INET, SOCK_STREAM, 0);
     if (server_fd < 0) {
