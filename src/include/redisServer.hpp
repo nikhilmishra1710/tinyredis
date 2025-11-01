@@ -35,6 +35,8 @@ class RedisServer {
     int port;
     std::pair<std::string, int> master_server;
     std::string role;
+    std::string master_repl_id;
+    int master_repl_offset;
     int server_fd;
     RedisStore& redisStore;
     std::unordered_map<int, ClientState> client_state;

@@ -21,7 +21,10 @@
 #include <vector>
 
 RedisServer::RedisServer(int port_, RedisStore& store_)
-    : port(port_), redisStore(store_), role("master") {};
+    : port(port_), redisStore(store_), role("master") {
+    master_repl_id = "8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb";
+    master_repl_offset = 0;
+};
 
 void RedisServer::start() {
     setup_server_socket();
@@ -183,6 +186,8 @@ bool RedisServer::handle_client(int client_fd) {
 
     if (request_array[0] == "info" || request_array[0] == "INFO") {
         response = RESPParser::bulk_string("role:" + role);
+        response += RESPParser::bulk_string("master_repl_id:" + master_repl_id);
+        response += RESPParser::bulk_string("master_repl_offset:" + std::to_string(master_repl_offset));
     } else {
         response = execute_command(client_fd, request_array);
     }
