@@ -425,7 +425,7 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
             }
         }
     } else if (request_array[0] == "MULTI") {
-        if (request_array.size() != 0) {
+        if (request_array.size() != 1) {
             response = RESPParser::error_string("Wrong number of arguments for command");
         } else {
             ClientState state = {client_fd,       "",   {}, 0, std::chrono::steady_clock::now(),
