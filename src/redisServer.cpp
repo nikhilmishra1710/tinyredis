@@ -440,10 +440,10 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
         ClientState& state = client_state[client_fd];
         if (state.multi) {
             
+            response = "*"+std::to_string(state.commands.size()) + "\r\n";
             for (const auto cmd : state.commands) {
-                responses.push_back(execute_command(client_fd, cmd));
+                response += execute_command(client_fd, cmd);
             }
-            response = RESPParser::array(responses);
             LOG_INFO("EXEC repsonse: ", response);
         } else {
             response = RESPParser::error_string("EXEC without MULTI");
