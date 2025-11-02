@@ -49,6 +49,7 @@ void RedisServer::start() {
                         send(repl.getFd(), response.c_str(), response.size(), 0);
                     }
                 }
+                master_repl_offset += rawCmd.size();
             } catch (const std::exception& e) {
                 LOG_ERROR("Failed to parse master command: ", e.what());
             }
@@ -605,6 +606,7 @@ void RedisServer::check_blocked_clients(int client_fd, const std::string& key) {
 }
 
 bool RedisServer::is_write_command(const std::string& cmd) {
-    static std::unordered_set<std::string> write_cmd = {"PING","SET", "RPUSH", "LPUSH", "XADD", "INCR"};
+    static std::unordered_set<std::string> write_cmd = {"PING",  "SET",  "RPUSH",
+                                                        "LPUSH", "XADD", "INCR"};
     return write_cmd.count(cmd) > 0;
 }
