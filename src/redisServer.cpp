@@ -558,8 +558,7 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
                         ++acks;
                 }
                 if (acks >= state.num_replicas) {
-                    response = ":" + std::to_string(acks) + "\r\n";
-                    send(client_fd, response.c_str(), response.size(), 0);
+                    response = RESPParser::number(acks);
                     LOG_INFO("WAIT finished for client ", client_fd, ": acks=", acks);
                 } else {
                     client_state[client_fd] = state;
