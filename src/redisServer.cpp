@@ -48,12 +48,12 @@ void RedisServer::start() {
                     LOG_INFO("Slave response: ", response);
                     if (request_array[0] == "REPLCONF" && request_array[1] == "GETACK") {
                         send(repl.getFd(), response.c_str(), response.size(), 0);
-                    } else {
+                    }
                     int offset = 1 + std::to_string(request_array.size()).size() + 2;
                     for (const auto ele : request_array) {
                         offset += 1 + std::to_string(ele.size()).size() + 2 + ele.size() + 2;
                     }
-                    master_repl_offset += offset;}
+                    master_repl_offset += offset;
                 }
             } catch (const std::exception& e) {
                 LOG_ERROR("Failed to parse master command: ", e.what());
@@ -199,7 +199,7 @@ bool RedisServer::handle_client(int client_fd) {
             send(fd, request.c_str(), request.size(), 0);
         }
     }
-    
+
     ClientState& state = client_state[client_fd];
     if (state.multi) {
         if (request_array[0] != "EXEC" && request_array[0] != "DISCARD") {
@@ -551,9 +551,16 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
                 response = ":0\r\n";
             } else {
 
-                ClientState state = {
-                    client_fd,       "",    {0, 0}, block_ms/1000,     std::chrono::steady_clock::now(),
-                    BlockType::WAIT, false, {},     num_replicas, master_repl_offset};
+                ClientState state = {client_fd,
+                                     "",
+                                     {0, 0},
+                                     block_ms / 1000,
+                                     std::chrono::steady_clock::now(),
+                                     BlockType::WAIT,
+                                     false,
+                                     {},
+                                     num_replicas,
+                                     master_repl_offset};
                 int acks = 0;
                 for (auto& [sfd, slave] : slave_fds) {
                     LOG_INFO("repl_offset: ", std::to_string(slave.repl_offset),
