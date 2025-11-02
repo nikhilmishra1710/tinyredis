@@ -1,5 +1,6 @@
 #include "include/respParser.hpp"
 #include "include/logger_macro.hpp"
+#include <cstddef>
 #include <stdexcept>
 #include <string>
 
@@ -101,6 +102,17 @@ int RESPParser::parse_number(const std::string& input, size_t& pos) {
 std::vector<std::string> RESPParser::parse_resp(const std::string& input) {
     size_t pos = 0;
     return parse_array_internal(input, pos);
+}
+
+std::vector<std::vector<std::string>> RESPParser::parse_multi_resp(const std::string& resp) {
+    size_t pos = 0;
+    std::vector<std::vector<std::string>> result;
+    while(pos<resp.size()) {
+        result.push_back(parse_array_internal(resp, pos));
+        LOG_INFO("resp size: ", std::to_string(resp.size()), " pos: ", std::to_string(pos), " result size: ", result.size());
+    }
+
+    return result;
 }
 
 std::string RESPParser::parse_bulk_string(const std::string& input, size_t& pos) {

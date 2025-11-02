@@ -37,9 +37,13 @@ void RedisServer::start() {
         repl.setCommandCallback([this](const std::string& rawCmd) {
             LOG_DEBUG("[Replication] Command from master: ", rawCmd);
             try {
-                std::vector<std::string> request_array = RESPParser::parse_resp(rawCmd);
-                std::string response = execute_command(repl.getFd(), request_array);             // Execute like normal client cmd
-                LOG_INFO("Slave response: ", response);
+                std::vector<std::vector<std::string>> request_arrays =
+                    RESPParser::parse_multi_resp(rawCmd);
+                for (const auto request_array : request_arrays) {
+                    std::string response = execute_command(
+                        repl.getFd(), request_array); // Execute like normal client cmd
+                    LOG_INFO("Slave response: ", response);
+                }
             } catch (const std::exception& e) {
                 LOG_ERROR("Failed to parse master command: ", e.what());
             }
@@ -219,8 +223,7 @@ bool RedisServer::handle_client(int client_fd) {
         response = execute_command(client_fd, request_array);
     }
 
-    
-        send(client_fd, response.c_str(), response.size(), 0);
+    send(client_fd, response.c_str(), response.size(), 0);
 
     return true;
 }

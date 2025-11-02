@@ -25,6 +25,7 @@ class RESPParser {
                                                std::deque<std::pair<std::string, std::string>>>>>>&
             elements);
     static std::vector<std::string> parse_resp(const std::string& resp);
+    static std::vector<std::vector<std::string>> parse_multi_resp(const std::string& resp);
     static std::string decode(const std::string& response);
 
   private:
