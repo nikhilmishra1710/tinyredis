@@ -43,7 +43,7 @@ void RedisServer::start() {
                     std::string response = execute_command(
                         repl.getFd(), request_array); // Execute like normal client cmd
                     LOG_INFO("Slave response: ", response);
-                    if(request_array[0] == "REPLCONF" && request_array[1] == "ACK"){
+                    if(request_array[0] == "REPLCONF" && request_array[1] == "GETACK"){
                         send(repl.getFd(), response.c_str(), response.size(), 0);
                     }
                 }
