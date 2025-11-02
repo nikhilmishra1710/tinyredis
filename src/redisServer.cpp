@@ -48,8 +48,12 @@ void RedisServer::start() {
                     if (request_array[0] == "REPLCONF" && request_array[1] == "GETACK") {
                         send(repl.getFd(), response.c_str(), response.size(), 0);
                     }
+                    int offset = 1 + std::to_string(request_array.size()).size() + 2;
+                    for(const auto ele: request_array) {
+                        offset+=ele.size() + 2;
+                    }
+                    master_repl_offset += offset;
                 }
-                master_repl_offset += rawCmd.size();
             } catch (const std::exception& e) {
                 LOG_ERROR("Failed to parse master command: ", e.what());
             }
