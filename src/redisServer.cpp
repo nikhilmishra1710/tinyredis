@@ -240,6 +240,8 @@ bool RedisServer::handle_client(int client_fd) {
         response = "$" + std::to_string(bin.size()) + "\r\n" + bin;
         SlaveState state = {client_fd, "", (size_t) master_repl_offset, false};
         slave_fds[client_fd] = state;
+        send(client_fd, response.c_str(), response.size(), 0);
+        response = "*3\r\n$8\r\nREPLCONF\r\n$6\r\nGETACK\r\n$1\r\n*\r\n";
     } else {
         response = execute_command(client_fd, request_array);
     }
