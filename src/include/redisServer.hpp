@@ -18,7 +18,7 @@ enum class ServerRole { MASTER, SLAVE };
 const std::unordered_map<ServerRole, std::string> role_map = {{ServerRole::MASTER, "master"},
                                                               {ServerRole::SLAVE, "slave"}};
 
-enum class BlockType { WAIT, BLPOP, XREAD, NONE };
+enum BlockType { WAIT, BLPOP, XREAD, NONE };
 
 struct ClientState {
     int client_fd;

@@ -60,8 +60,8 @@ void RedisServer::start() {
             }
         });
     }
+
     fd_set read_fds;
-    fd_set write_fds;
     int max_fd = server_fd;
 
     std::vector<int> client_fds;
@@ -71,11 +71,9 @@ void RedisServer::start() {
     while (true) {
 
         FD_ZERO(&read_fds);
-        FD_ZERO(&write_fds);
         FD_SET(server_fd, &read_fds);
 
         if (role == ServerRole::SLAVE && master_fd > 0) {
-            FD_SET(master_fd, &write_fds);
             FD_SET(master_fd, &read_fds);
             max_fd = std::max(max_fd, master_fd);
         }
@@ -558,6 +556,9 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
                     BlockType::WAIT, false, {},     num_replicas, master_repl_offset};
                 int acks = 0;
                 for (auto& [sfd, slave] : slave_fds) {
+                    LOG_INFO("repl_offset: ", std::to_string(slave.repl_offset),
+                             " target: ", std::to_string(state.wait_target_offset),
+                             " timeout: ", request_array[2]);
                     if (slave.repl_offset >= state.wait_target_offset)
                         ++acks;
                 }
@@ -586,27 +587,27 @@ void RedisServer::check_blocked_clients_timeout() {
     std::vector<int> to_unblock;
 
     for (auto& [fd, state] : client_state) {
+        double elapsed = std::chrono::duration<double>(now - state.start).count();
         if (state.key != "" && state.timeout > 0) {
-            LOG_DEBUG("Checking blocked client: ", fd, " key: ", state.key,
-                      " timeout: ", state.timeout);
-            double elapsed = std::chrono::duration<double>(now - state.start).count();
             if (elapsed >= state.timeout) {
                 to_unblock.push_back(fd);
             }
-            if (state.block_type == BlockType::WAIT) {
-                int acks = 0;
-                for (auto& [sfd, slave] : slave_fds) {
-                    LOG_INFO("repl_offset: ", std::to_string(slave.repl_offset),
-                             " target: ", std::to_string(state.wait_target_offset));
-                    if (slave.repl_offset >= state.wait_target_offset)
-                        ++acks;
-                }
-                if (acks >= state.num_replicas || elapsed >= state.timeout) {
-                    std::string response = ":" + std::to_string(acks) + "\r\n";
-                    send(fd, response.c_str(), response.size(), 0);
-                    LOG_INFO("WAIT finished for client ", fd, ": acks=", acks);
-                    to_unblock.push_back(fd);
-                }
+        } else if (state.block_type == BlockType::WAIT) {
+            LOG_DEBUG("Checking blocked client: ", fd, " key: ", state.key,
+                      " timeout: ", state.timeout,
+                      " block: ", std::to_string(state.block_type == BlockType::WAIT));
+            int acks = 0;
+            for (auto& [sfd, slave] : slave_fds) {
+                LOG_INFO("repl_offset: ", std::to_string(slave.repl_offset),
+                         " target: ", std::to_string(state.wait_target_offset));
+                if (slave.repl_offset >= state.wait_target_offset)
+                    ++acks;
+            }
+            if (acks >= state.num_replicas || elapsed >= state.timeout) {
+                std::string response = ":" + std::to_string(acks) + "\r\n";
+                send(fd, response.c_str(), response.size(), 0);
+                LOG_INFO("WAIT finished for client ", fd, ": acks=", acks);
+                to_unblock.push_back(fd);
             }
         }
     }
