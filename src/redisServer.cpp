@@ -206,7 +206,11 @@ bool RedisServer::handle_client(int client_fd) {
         temp += "master_repl_offset:" + std::to_string(master_repl_offset);
         response = RESPParser::bulk_string(temp);
     } else if (request_array[0] == "REPLCONF") {
-        response = RESPParser::simple_string("OK");
+        if (request_array[1] == "GETACK" || request_array[0] == "getack") {
+            response = RESPParser::array({"REPLCONF", "ACK ", std::to_string(master_repl_offset)});
+        } else {
+            response = RESPParser::simple_string("OK");
+        }
         LOG_INFO("REPLConf: ", response);
     } else if (request_array[0] == "PSYNC") {
         response = RESPParser::simple_string("FULLRESYNC " + master_repl_id + " " +
