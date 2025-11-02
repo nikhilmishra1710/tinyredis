@@ -54,6 +54,12 @@ void RedisServer::start() {
                         offset += 1 + std::to_string(ele.size()).size() + 2 + ele.size() + 2;
                     }
                     master_repl_offset += offset;
+                    std::string ack_cmd =
+                        "*3\r\n$8\r\nREPLCONF\r\n$3\r\nACK\r\n$" +
+                        std::to_string(std::to_string(master_repl_offset).size()) + "\r\n" +
+                        std::to_string(master_repl_offset) + "\r\n";
+                    send(repl.getFd(), ack_cmd.c_str(), ack_cmd.size(), 0);
+                    LOG_INFO("[Slave] Sent REPLCONF ACK ", master_repl_offset);
                 }
             } catch (const std::exception& e) {
                 LOG_ERROR("Failed to parse master command: ", e.what());
@@ -594,7 +600,8 @@ void RedisServer::check_blocked_clients_timeout() {
             if (state.block_type == BlockType::WAIT) {
                 int acks = 0;
                 for (auto& [sfd, slave] : slave_fds) {
-                    LOG_INFO("repl_offset: ", std::to_string(slave.repl_offset), " target: ", std::to_string(state.wait_target_offset));
+                    LOG_INFO("repl_offset: ", std::to_string(slave.repl_offset),
+                             " target: ", std::to_string(state.wait_target_offset));
                     if (slave.repl_offset >= state.wait_target_offset)
                         ++acks;
                 }
