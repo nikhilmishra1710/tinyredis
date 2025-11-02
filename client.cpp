@@ -64,7 +64,7 @@ int main(int argc, char* argv[]) {
     // "*6\r\n$5\r\nXREAD\r\n$5\r\nblock\r\n$5\r\n10000\r\n$7\r\nstreams\r\n$4\r\nbkey\r\n$3\r\n9-0"
     std::vector<std::string> request = {"*2\r\n$4\r\nINFO\r\n$11\r\nreplication\r\n",
                                         "*3\r\n$3\r\nSET\r\n$5\r\nlist1\r\n$3\r\n5.5\r\n",
-                                        "*3\r\n$4\r\nWAIT\r\n$1\r\n2\r\n$6\r\n100000"};
+                                        "*3\r\n$4\r\nWAIT\r\n$1\r\n1\r\n$6\r\n100000"};
     for (int i = 0; i < request.size(); i++) {
         send(sock_fd, request[i].c_str(), request[i].size(), 0);
         char buffer[1024] = {0};
