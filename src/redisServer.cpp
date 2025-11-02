@@ -557,7 +557,7 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
                     if (slave.repl_offset >= state.wait_target_offset)
                         ++acks;
                 }
-                if (acks >= state.num_replicas) {
+                if (acks >= state.num_replicas || acks == slave_fds.size()) {
                     response = RESPParser::number(acks);
                     LOG_INFO("WAIT finished for client ", client_fd, ": acks=", acks);
                 } else {
