@@ -123,7 +123,7 @@ void RedisServer::start() {
 
         if (role == ServerRole::SLAVE && master_fd > 0 && FD_ISSET(master_fd, &read_fds)) {
             repl.handleMasterIO();
-            LOG_INFO("State: ",repl.getState());
+            LOG_INFO("State: ", repl.getState());
         }
 
         check_blocked_clients_timeout();
@@ -548,13 +548,25 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
             if (num_replicas == 0) {
                 response = ":0\r\n";
             } else {
+
                 ClientState state = {
                     client_fd,       "",    {0, 0}, block_ms,    std::chrono::steady_clock::now(),
                     BlockType::WAIT, false, {},     num_replicas};
-                client_state[client_fd] = state;
-                for (auto& [fd, slave] : slave_fds) {
-                    std::string cmd = "*3\r\n$8\r\nREPLCONF\r\n$3\r\nGET\r\n$3\r\nACK\r\n";
-                    send(fd, cmd.c_str(), cmd.size(), 0);
+                int acks = 0;
+                for (auto& [sfd, slave] : slave_fds) {
+                    if (slave.repl_offset >= state.num_replicas)
+                        ++acks;
+                }
+                if (acks >= state.num_replicas) {
+                    std::string response = ":" + std::to_string(acks) + "\r\n";
+                    send(client_fd, response.c_str(), response.size(), 0);
+                    LOG_INFO("WAIT finished for client ", client_fd, ": acks=", acks);
+                } else {
+                    client_state[client_fd] = state;
+                    for (auto& [fd, slave] : slave_fds) {
+                        std::string cmd = "*3\r\n$8\r\nREPLCONF\r\n$3\r\nGET\r\n$3\r\nACK\r\n";
+                        send(fd, cmd.c_str(), cmd.size(), 0);
+                    }
                 }
             }
         }
