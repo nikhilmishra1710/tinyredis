@@ -36,7 +36,8 @@ void RedisServer::start() {
         repl.connectToMaster(master_port.first, master_port.second);
         repl.setCommandCallback([this](const std::string& rawCmd) {
             LOG_DEBUG("[Replication] Command from master: ", rawCmd);
-            if(rawCmd[0] == '+') return;
+            if (rawCmd[0] == '+')
+                return;
             try {
                 std::vector<std::vector<std::string>> request_arrays =
                     RESPParser::parse_multi_resp(rawCmd);
@@ -44,7 +45,7 @@ void RedisServer::start() {
                     std::string response = execute_command(
                         repl.getFd(), request_array); // Execute like normal client cmd
                     LOG_INFO("Slave response: ", response);
-                    if(request_array[0] == "REPLCONF" && request_array[1] == "GETACK"){
+                    if (request_array[0] == "REPLCONF" && request_array[1] == "GETACK") {
                         send(repl.getFd(), response.c_str(), response.size(), 0);
                     }
                 }
@@ -192,10 +193,9 @@ bool RedisServer::handle_client(int client_fd) {
             LOG_INFO("Propogating to slave fd: ", std::to_string(fd));
             send(fd, request.c_str(), request.size(), 0);
         }
-
-        master_repl_offset += request.size();
     }
-
+    if (is_write_command(request_array[0]))
+        master_repl_offset += request.size();
     ClientState& state = client_state[client_fd];
     if (state.multi) {
         if (request_array[0] != "EXEC" && request_array[0] != "DISCARD") {
