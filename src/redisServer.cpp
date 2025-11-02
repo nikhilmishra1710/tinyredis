@@ -196,11 +196,9 @@ bool RedisServer::handle_client(int client_fd) {
     std::vector<std::string> request_array = RESPParser::parse_resp(request);
 
     if (is_write_command(request_array[0]) && slave_fds.size() > 0) {
-        std::string req_str = "*3\r\n$8\r\nREPLCONF\r\n$6\r\nGETACK\r\n$1\r\n*\r\n";
         for (const auto [fd, state] : slave_fds) {
             LOG_INFO("Propogating to slave fd: ", std::to_string(fd));
             send(fd, request.c_str(), request.size(), 0);
-            send(fd, req_str.c_str(), req_str.size(), 0);
         }
     }
     if (is_write_command(request_array[0]))
