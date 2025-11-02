@@ -199,8 +199,7 @@ bool RedisServer::handle_client(int client_fd) {
             send(fd, request.c_str(), request.size(), 0);
         }
     }
-    if (is_write_command(request_array[0]))
-        master_repl_offset += request.size();
+    
     ClientState& state = client_state[client_fd];
     if (state.multi) {
         if (request_array[0] != "EXEC" && request_array[0] != "DISCARD") {
@@ -245,7 +244,8 @@ bool RedisServer::handle_client(int client_fd) {
     } else {
         response = execute_command(client_fd, request_array);
     }
-
+    if (is_write_command(request_array[0]))
+        master_repl_offset += request.size();
     send(client_fd, response.c_str(), response.size(), 0);
 
     return true;
@@ -552,7 +552,7 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
             } else {
 
                 ClientState state = {
-                    client_fd,       "",    {0, 0}, block_ms,     std::chrono::steady_clock::now(),
+                    client_fd,       "",    {0, 0}, block_ms/1000,     std::chrono::steady_clock::now(),
                     BlockType::WAIT, false, {},     num_replicas, master_repl_offset};
                 int acks = 0;
                 for (auto& [sfd, slave] : slave_fds) {
