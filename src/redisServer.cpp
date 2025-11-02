@@ -563,7 +563,7 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
                 } else {
                     client_state[client_fd] = state;
                     for (auto& [fd, slave] : slave_fds) {
-                        std::string cmd = "*3\r\n$8\r\nREPLCONF\r\n$3\r\nGET\r\n$3\r\nACK\r\n";
+                        std::string cmd = "*3\r\n$8\r\nREPLCONF\r\n$6\r\nGETACK\r\n$1\r\n*\r\n";
                         send(fd, cmd.c_str(), cmd.size(), 0);
                     }
                 }
