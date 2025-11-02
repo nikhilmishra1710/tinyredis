@@ -19,7 +19,7 @@ int main(int argc, char* argv[]) {
     std::cerr << std::unitbuf;
 
     const char* server_ip = "127.0.0.1"; // localhost
-    int server_port = 6370;
+    int server_port = 6379;
 
     int sock_fd = socket(AF_INET, SOCK_STREAM, 0);
     if (sock_fd < 0) {
@@ -62,7 +62,8 @@ int main(int argc, char* argv[]) {
     // "*4\r\n$6\r\nXRANGE\r\n$4\r\nskey\r\n$1\r\n-\r\n$1\r\n+",
     // "*4\r\n$5\r\nXREAD\r\n$7\r\nstreams\r\n$4\r\nskey\r\n$3\r\n0-0",
     // "*6\r\n$5\r\nXREAD\r\n$5\r\nblock\r\n$5\r\n10000\r\n$7\r\nstreams\r\n$4\r\nbkey\r\n$3\r\n9-0"
-    std::vector<std::string> request = {"*2\r\n$4\r\nINFO\r\n$11\r\nreplication\r\n"};
+    std::vector<std::string> request = {"*2\r\n$4\r\nINFO\r\n$11\r\nreplication\r\n",
+                                        "*3\r\n$3\r\nSET\r\n$5\r\nlist1\r\n$3\r\n5.5\r\n"};
     for (int i = 0; i < request.size(); i++) {
         send(sock_fd, request[i].c_str(), request[i].size(), 0);
         char buffer[1024] = {0};

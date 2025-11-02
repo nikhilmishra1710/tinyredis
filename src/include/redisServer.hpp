@@ -42,6 +42,7 @@ class RedisServer {
     ServerRole role;
     std::string master_repl_id;
     std::pair<std::string, int> master_port;
+    std::vector<int> slave_fds;
     int master_repl_offset;
     int server_fd;
 
@@ -60,4 +61,6 @@ class RedisServer {
 
     void check_blocked_clients(int client_fd, const std::string& key);
     void check_blocked_clients_timeout();
+
+    bool is_write_command(const std::string& cmd);
 };

@@ -1,6 +1,5 @@
 #include "include/logger_macro.hpp"
 #include "include/replicationManager.hpp"
-#include "include/respParser.hpp"
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <netinet/in.h>
@@ -56,7 +55,12 @@ bool ReplicationManager::readFromMaster() {
         return false;
     buf[n] = '\0';
     master.recv_buffer.append(buf);
-    advanceHandshake(master.recv_buffer);
+    if (master.state < ReplState::CONNECTED) {
+        advanceHandshake(master.recv_buffer);
+    } else if (onCommand) {
+        onCommand(master.recv_buffer);
+    }
+
     master.recv_buffer.clear();
     return true;
 }

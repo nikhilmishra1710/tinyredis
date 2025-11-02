@@ -1,6 +1,7 @@
 #ifndef REPL_MANAGER_H
 #define REPL_MANAGER_H
 
+#include <functional>
 #include <string>
 
 enum class ReplState {
@@ -28,6 +29,8 @@ struct MasterConn {
 
 class ReplicationManager {
 public:
+    using CommandCallback = std::function<void(const std::string&)>;
+
     ReplicationManager(int port_) : port(port_) {}
     bool connectToMaster(const std::string& host, int port);
     bool sendCommand(const std::string& cmd);
@@ -37,12 +40,16 @@ public:
 
     void handleMasterIO();
 
+    void setCommandCallback(CommandCallback cb) { onCommand = std::move(cb); }
+
     int getFd() const { return master.fd; }
     ReplState getState() const { return master.state; }
 
 private:
     MasterConn master;
     int port;
+    CommandCallback onCommand;
+
     void processIncomingData();
     void advanceState(const std::string& response);
 };

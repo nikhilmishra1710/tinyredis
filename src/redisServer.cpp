@@ -20,6 +20,7 @@
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -33,6 +34,16 @@ void RedisServer::start() {
     setup_server_socket();
     if (role == ServerRole::SLAVE) {
         repl.connectToMaster(master_port.first, master_port.second);
+        repl.setCommandCallback([this](const std::string& rawCmd) {
+            LOG_DEBUG("[Replication] Command from master: ", rawCmd);
+            try {
+                std::vector<std::string> request_array = RESPParser::parse_resp(rawCmd);
+                std::string response = execute_command(repl.getFd(), request_array);             // Execute like normal client cmd
+                LOG_INFO("Slave response: ", response);
+            } catch (const std::exception& e) {
+                LOG_ERROR("Failed to parse master command: ", e.what());
+            }
+        });
     }
     fd_set read_fds;
     fd_set write_fds;
@@ -168,8 +179,14 @@ bool RedisServer::handle_client(int client_fd) {
     std::string response;
     std::vector<std::string> request_array = RESPParser::parse_resp(request);
 
-    ClientState& state = client_state[client_fd];
+    if (is_write_command(request_array[0]) && slave_fds.size() > 0) {
+        for (const int fd : slave_fds) {
+            LOG_INFO("Propogating to slave fd: ", std::to_string(fd));
+            send(fd, request.c_str(), request.size(), 0);
+        }
+    }
 
+    ClientState& state = client_state[client_fd];
     if (state.multi) {
         if (request_array[0] != "EXEC" && request_array[0] != "DISCARD") {
             state.commands.push_back(request_array);
@@ -197,10 +214,13 @@ bool RedisServer::handle_client(int client_fd) {
         std::string bin = hex_to_binary(hex_str);
         LOG_INFO("Bin RDB file: ", bin);
         response = "$" + std::to_string(bin.size()) + "\r\n" + bin;
+        slave_fds.push_back(client_fd);
     } else {
         response = execute_command(client_fd, request_array);
     }
-    send(client_fd, response.c_str(), response.size(), 0);
+
+    if (role == ServerRole::MASTER)
+        send(client_fd, response.c_str(), response.size(), 0);
 
     return true;
 }
@@ -562,4 +582,9 @@ void RedisServer::check_blocked_clients(int client_fd, const std::string& key) {
 
         LOG_DEBUG("Size of key: ", key, " size: ", dq.size());
     }
+}
+
+bool RedisServer::is_write_command(const std::string& cmd) {
+    static std::unordered_set<std::string> write_cmd = {"SET", "RPUSH", "LPUSH", "XADD", "INCR"};
+    return write_cmd.count(cmd) > 0;
 }
