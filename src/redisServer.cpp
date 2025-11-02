@@ -222,8 +222,9 @@ bool RedisServer::handle_client(int client_fd) {
         if (request_array[1] == "GETACK" || request_array[0] == "getack") {
             response = RESPParser::array({"REPLCONF", "ACK ", std::to_string(master_repl_offset)});
         } else if (request_array[1] == "ACK") {
-            LOG_INFO("Got REPLCONF ACK <value>");
+            LOG_INFO("Got REPLCONF ACK <value>", std::stoi(request_array[2]));
             slave_fds[client_fd].repl_offset = std::stoi(request_array[2]);
+            LOG_INFO("repl_offset: ", std::stoi(request_array[2]));
             return true;
         } else {
             response = RESPParser::simple_string("OK");
@@ -593,6 +594,7 @@ void RedisServer::check_blocked_clients_timeout() {
             if (state.block_type == BlockType::WAIT) {
                 int acks = 0;
                 for (auto& [sfd, slave] : slave_fds) {
+                    LOG_INFO("repl_offset: ", std::to_string(slave.repl_offset), " target: ", std::to_string(state.wait_target_offset));
                     if (slave.repl_offset >= state.wait_target_offset)
                         ++acks;
                 }
