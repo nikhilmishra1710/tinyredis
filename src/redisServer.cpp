@@ -219,7 +219,7 @@ bool RedisServer::handle_client(int client_fd) {
         response = execute_command(client_fd, request_array);
     }
 
-    if (role == ServerRole::MASTER)
+    
         send(client_fd, response.c_str(), response.size(), 0);
 
     return true;
