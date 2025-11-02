@@ -105,7 +105,7 @@ void ReplicationManager::advanceHandshake(const std::string& reply) {
         break;
 
     case ReplState::SYNCED:
-        if (reply.find("$") == 0) { // fake snapshot data
+        if (reply.find("$") != std::string::npos) { // fake snapshot data
             LOG_INFO("Received snapshot: ", reply);
             master.state = ReplState::CONNECTED;
             LOG_INFO("Replication handshake complete!");
