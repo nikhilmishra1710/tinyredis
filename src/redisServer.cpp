@@ -3,6 +3,7 @@
 #include "include/redisStore.hpp"
 #include "include/replicationManager.hpp"
 #include "include/respParser.hpp"
+#include "include/utils.hpp"
 #include <algorithm>
 #include <arpa/inet.h>
 #include <bits/types/struct_timeval.h>
@@ -42,11 +43,11 @@ void RedisServer::start() {
     LOG_INFO("Server listening on port: ", port);
     int master_fd = repl.getFd();
     while (true) {
-        
+
         FD_ZERO(&read_fds);
         FD_ZERO(&write_fds);
         FD_SET(server_fd, &read_fds);
-        
+
         if (role == ServerRole::SLAVE && master_fd > 0) {
             FD_SET(master_fd, &write_fds);
             FD_SET(master_fd, &read_fds);
@@ -98,34 +99,7 @@ void RedisServer::start() {
             repl.handleMasterIO();
         }
 
-        auto now = std::chrono::steady_clock::now();
-        std::vector<int> to_unblock;
-        for (auto& [fd, state] : client_state) {
-
-            if (state.key != "" && state.timeout > 0) {
-                LOG_DEBUG("Checking blocked client: ", fd, " key: ", state.key,
-                          " timeout: ", state.timeout);
-                double elapsed = std::chrono::duration<double>(now - state.start).count();
-                if (elapsed >= state.timeout) {
-                    to_unblock.push_back(fd);
-                }
-            }
-        }
-
-        if (!to_unblock.empty()) {
-            for (int fd : to_unblock) {
-                auto& state = client_state[fd];
-                std::string response = RESPParser::null_array();
-                send(fd, response.c_str(), response.size(), 0);
-                blocked_clients[state.key].erase(std::remove(blocked_clients[state.key].begin(),
-                                                             blocked_clients[state.key].end(), fd));
-                if (blocked_clients[state.key].empty()) {
-                    blocked_clients.erase(state.key);
-                }
-                LOG_INFO("Blocked client: ", fd, " expired key: ", state.key);
-                client_state.erase(fd);
-            }
-        }
+        check_blocked_clients_timeout();
     }
 }
 
@@ -214,9 +188,16 @@ bool RedisServer::handle_client(int client_fd) {
         response = RESPParser::simple_string("OK");
         LOG_INFO("REPLConf: ", response);
     } else if (request_array[0] == "PSYNC") {
-        response = RESPParser::simple_string("FULLRESYNC "+master_repl_id+" "+std::to_string(master_repl_offset));
-    } 
-    else {
+        response = RESPParser::simple_string("FULLRESYNC " + master_repl_id + " " +
+                                             std::to_string(master_repl_offset));
+        send(client_fd, response.c_str(), response.size(), 0);
+        std::string hex_str = "524544495330303131fa0972656469732d76657205372e322e30fa0a72656469732d"
+                              "62697473c040fa056374696d65c26d08bc65fa08757365642d6d656dc2b0c41000fa"
+                              "08616f662d62617365c000fff06e3bfec0ff5aa2";
+        std::string bin = hex_to_binary(hex_str);
+        LOG_INFO("Bin RDB file: ", bin);
+        response = "$" + std::to_string(bin.size()) + "\r\n" + bin;
+    } else {
         response = execute_command(client_fd, request_array);
     }
     send(client_fd, response.c_str(), response.size(), 0);
@@ -511,6 +492,37 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
     }
 
     return response;
+}
+
+void RedisServer::check_blocked_clients_timeout() {
+    auto now = std::chrono::steady_clock::now();
+    std::vector<int> to_unblock;
+    for (auto& [fd, state] : client_state) {
+
+        if (state.key != "" && state.timeout > 0) {
+            LOG_DEBUG("Checking blocked client: ", fd, " key: ", state.key,
+                      " timeout: ", state.timeout);
+            double elapsed = std::chrono::duration<double>(now - state.start).count();
+            if (elapsed >= state.timeout) {
+                to_unblock.push_back(fd);
+            }
+        }
+    }
+
+    if (!to_unblock.empty()) {
+        for (int fd : to_unblock) {
+            auto& state = client_state[fd];
+            std::string response = RESPParser::null_array();
+            send(fd, response.c_str(), response.size(), 0);
+            blocked_clients[state.key].erase(std::remove(blocked_clients[state.key].begin(),
+                                                         blocked_clients[state.key].end(), fd));
+            if (blocked_clients[state.key].empty()) {
+                blocked_clients.erase(state.key);
+            }
+            LOG_INFO("Blocked client: ", fd, " expired key: ", state.key);
+            client_state.erase(fd);
+        }
+    }
 }
 
 void RedisServer::check_blocked_clients(int client_fd, const std::string& key) {

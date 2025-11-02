@@ -70,17 +70,18 @@ std::string RESPParser::xread(
         elements) {
     std::string response;
     response += "*" + std::to_string(elements.size()) + CRLF;
-    for(const auto ele: elements) {
+    for (const auto ele : elements) {
         response += "*2" + CRLF;
         response += bulk_string(ele.first);
         response += "*1" + CRLF;
-        for (const auto el: ele.second) {
+        for (const auto el : ele.second) {
             response += "*2" + CRLF;
-            response += bulk_string(std::to_string(el.first.first) + "-" +std::to_string(el.first.second));
+            response +=
+                bulk_string(std::to_string(el.first.first) + "-" + std::to_string(el.first.second));
             response += "*" + std::to_string(el.second.size() * 2) + CRLF;
-            for (const auto &[e1, e2]: el.second) {
-                response+=bulk_string(e1);
-                response+=bulk_string(e2);
+            for (const auto& [e1, e2] : el.second) {
+                response += bulk_string(e1);
+                response += bulk_string(e2);
             }
         }
     }
@@ -122,5 +123,30 @@ std::vector<std::string> RESPParser::parse_array_internal(const std::string& inp
     for (int i = 0; i < array_size; ++i) {
         result.push_back(parse_bulk_string(input, pos));
     }
+    return result;
+}
+
+std::string RESPParser::decode(const std::string& response) {
+    size_t idx = 0;
+    std::string result;
+    while (idx < response.size()) {
+        switch (response[idx]) {
+        case '+':
+            result += decode_simple_string(response, idx);
+            break;
+        
+        }
+    }
+
+    return result;
+}
+
+std::string RESPParser::decode_simple_string(const std::string& response, size_t& idx) {
+    std::string result;
+    idx++; // Consume +
+    while (idx + 1 < response.size() && !(response[idx] == '\r' && response[idx + 1] == '\n')) {
+        result += response[idx];
+    }
+    idx += 2;
     return result;
 }

@@ -59,4 +59,5 @@ class RedisServer {
     std::string execute_command(int client_fd, std::vector<std::string> request_array);
 
     void check_blocked_clients(int client_fd, const std::string& key);
+    void check_blocked_clients_timeout();
 };

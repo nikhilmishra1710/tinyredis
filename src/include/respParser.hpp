@@ -25,11 +25,14 @@ class RESPParser {
                                                std::deque<std::pair<std::string, std::string>>>>>>&
             elements);
     static std::vector<std::string> parse_resp(const std::string& resp);
+    static std::string decode(const std::string& response);
 
   private:
     static int parse_number(const std::string& input, size_t& pos);
     static std::string parse_bulk_string(const std::string& input, size_t& pos);
     static std::vector<std::string> parse_array_internal(const std::string& input, size_t& pos);
+
+    static std::string decode_simple_string(const std::string& response, size_t& idx);
 };
 
 #endif

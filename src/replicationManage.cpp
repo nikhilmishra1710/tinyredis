@@ -1,5 +1,6 @@
 #include "include/logger_macro.hpp"
 #include "include/replicationManager.hpp"
+#include "include/respParser.hpp"
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <netinet/in.h>
@@ -55,13 +56,8 @@ bool ReplicationManager::readFromMaster() {
         return false;
     buf[n] = '\0';
     master.recv_buffer.append(buf);
-    // process full RESP replies terminated with CRLF
-    size_t pos;
-    while ((pos = master.recv_buffer.find("\r\n")) != std::string::npos) {
-        std::string line = master.recv_buffer.substr(0, pos);
-        master.recv_buffer.erase(0, pos + 2);
-        advanceHandshake(line);
-    }
+    advanceHandshake(master.recv_buffer);
+    master.recv_buffer.clear();
     return true;
 }
 
@@ -70,7 +66,7 @@ void ReplicationManager::advanceHandshake(const std::string& reply) {
 
     switch (master.state) {
     case ReplState::WAIT_PONG:
-        if (reply == "+PONG") {
+        if (reply == "+PONG\r\n") {
             sendCommand("*3\r\n$8\r\nREPLCONF\r\n$14\r\nlistening-port\r\n$" +
                         std::to_string(std::to_string(port).size()) + "\r\n" +
                         std::to_string(port) + "\r\n");
@@ -79,14 +75,14 @@ void ReplicationManager::advanceHandshake(const std::string& reply) {
         break;
 
     case ReplState::WAIT_REPLCONF_ACK:
-        if (reply == "+OK") {
+        if (reply == "+OK\r\n") {
             sendCommand("*3\r\n$8\r\nREPLCONF\r\n$4\r\ncapa\r\n$6\r\npsync2\r\n");
             master.state = ReplState::WAIT_REPLCONF_CAPA_ACK;
         }
         break;
 
     case ReplState::WAIT_REPLCONF_CAPA_ACK:
-        if (reply == "+OK") {
+        if (reply == "+OK\r\n") {
             sendCommand("*3\r\n$5\r\nPSYNC\r\n$1\r\n?\r\n$2\r\n-1\r\n");
             master.state = ReplState::WAIT_PSYNC_ACK;
         }
@@ -96,7 +92,6 @@ void ReplicationManager::advanceHandshake(const std::string& reply) {
         if (reply.find("+FULLRESYNC") == 0) {
             LOG_INFO("Full resync started: ", reply);
             master.state = ReplState::SYNCED;
-            // You could read mock data now
         }
         break;
 
