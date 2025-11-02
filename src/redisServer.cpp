@@ -54,12 +54,6 @@ void RedisServer::start() {
                         offset += 1 + std::to_string(ele.size()).size() + 2 + ele.size() + 2;
                     }
                     master_repl_offset += offset;
-                    std::string ack_cmd =
-                        "*3\r\n$8\r\nREPLCONF\r\n$3\r\nACK\r\n$" +
-                        std::to_string(std::to_string(master_repl_offset).size()) + "\r\n" +
-                        std::to_string(master_repl_offset) + "\r\n";
-                    send(repl.getFd(), ack_cmd.c_str(), ack_cmd.size(), 0);
-                    LOG_INFO("[Slave] Sent REPLCONF ACK ", master_repl_offset);
                 }
             } catch (const std::exception& e) {
                 LOG_ERROR("Failed to parse master command: ", e.what());
@@ -202,9 +196,10 @@ bool RedisServer::handle_client(int client_fd) {
     std::vector<std::string> request_array = RESPParser::parse_resp(request);
 
     if (is_write_command(request_array[0]) && slave_fds.size() > 0) {
+        std::string req_str = request + "*3\r\n$8\r\nREPLCONF\r\n$6\r\nGETACK\r\n$1\r\n*\r\n";
         for (const auto [fd, state] : slave_fds) {
             LOG_INFO("Propogating to slave fd: ", std::to_string(fd));
-            send(fd, request.c_str(), request.size(), 0);
+            send(fd, req_str.c_str(), req_str.size(), 0);
         }
     }
     if (is_write_command(request_array[0]))
@@ -544,6 +539,7 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
     } else if (request_array[0] == "REPLCONF") {
         if (request_array[1] == "GETACK" || request_array[1] == "getack") {
             response = RESPParser::array({"REPLCONF", "ACK", std::to_string(master_repl_offset)});
+            LOG_INFO("[Slave]: REPLCONF ACK ", std::to_string(master_repl_offset));
         } else {
             response = RESPParser::simple_string("OK");
         }
