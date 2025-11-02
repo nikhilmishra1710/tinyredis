@@ -223,6 +223,8 @@ bool RedisServer::handle_client(int client_fd) {
             response = RESPParser::array({"REPLCONF", "ACK ", std::to_string(master_repl_offset)});
         } else if (request_array[1] == "ACK") {
             LOG_INFO("Got REPLCONF ACK <value>");
+            slave_fds[client_fd].repl_offset = std::stoi(request_array[2]);
+            return true;
         } else {
             response = RESPParser::simple_string("OK");
         }
@@ -550,7 +552,7 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
             } else {
 
                 ClientState state = {
-                    client_fd,       "",    {0, 0}, block_ms,    std::chrono::steady_clock::now(),
+                    client_fd,       "",    {0, 0}, block_ms,     std::chrono::steady_clock::now(),
                     BlockType::WAIT, false, {},     num_replicas, master_repl_offset};
                 int acks = 0;
                 for (auto& [sfd, slave] : slave_fds) {
