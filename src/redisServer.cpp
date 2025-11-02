@@ -236,8 +236,9 @@ bool RedisServer::handle_client(int client_fd) {
                               "62697473c040fa056374696d65c26d08bc65fa08757365642d6d656dc2b0c41000fa"
                               "08616f662d62617365c000fff06e3bfec0ff5aa2";
         std::string bin = hex_to_binary(hex_str);
+        send(client_fd, response.c_str(), response.size(), 0);
         LOG_INFO("Bin RDB file: ", bin);
-        response += "$" + std::to_string(bin.size()) + "\r\n" + bin;
+        response = "$" + std::to_string(bin.size()) + "\r\n" + bin;
         SlaveState state = {client_fd, "", (size_t) master_repl_offset, false};
         slave_fds[client_fd] = state;
     } else {
