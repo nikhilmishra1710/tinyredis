@@ -551,10 +551,10 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
 
                 ClientState state = {
                     client_fd,       "",    {0, 0}, block_ms,    std::chrono::steady_clock::now(),
-                    BlockType::WAIT, false, {},     num_replicas};
+                    BlockType::WAIT, false, {},     num_replicas, master_repl_offset};
                 int acks = 0;
                 for (auto& [sfd, slave] : slave_fds) {
-                    if (slave.repl_offset >= state.num_replicas)
+                    if (slave.repl_offset >= state.wait_target_offset)
                         ++acks;
                 }
                 if (acks >= state.num_replicas) {
@@ -592,7 +592,7 @@ void RedisServer::check_blocked_clients_timeout() {
             if (state.block_type == BlockType::WAIT) {
                 int acks = 0;
                 for (auto& [sfd, slave] : slave_fds) {
-                    if (slave.repl_offset >= state.num_replicas)
+                    if (slave.repl_offset >= state.wait_target_offset)
                         ++acks;
                 }
                 if (acks >= state.num_replicas || elapsed >= state.timeout) {
