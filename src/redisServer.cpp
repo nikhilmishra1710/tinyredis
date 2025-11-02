@@ -26,7 +26,8 @@
 #include <utility>
 #include <vector>
 
-RedisServer::RedisServer(int port_, RedisStore& store_, ReplicationManager& repl_, RedisPersistence& persist_)
+RedisServer::RedisServer(int port_, RedisStore& store_, ReplicationManager& repl_,
+                         RedisPersistence& persist_)
     : port(port_), redisStore(store_), repl(repl_), persist(persist_), role(ServerRole::MASTER) {
     master_repl_id = "8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb";
     master_repl_offset = 0;
@@ -214,18 +215,6 @@ bool RedisServer::handle_client(int client_fd) {
         temp += "master_replid:" + master_repl_id + "\n";
         temp += "master_repl_offset:" + std::to_string(master_repl_offset);
         response = RESPParser::bulk_string(temp);
-    } else if (request_array[0] == "REPLCONF") {
-        if (request_array[1] == "GETACK" || request_array[0] == "getack") {
-            response = RESPParser::array({"REPLCONF", "ACK ", std::to_string(master_repl_offset)});
-        } else if (request_array[1] == "ACK") {
-            LOG_INFO("Got REPLCONF ACK <value>", std::stoi(request_array[2]));
-            slave_fds[client_fd].repl_offset = std::stoi(request_array[2]);
-            LOG_INFO("repl_offset: ", std::stoi(request_array[2]));
-            return true;
-        } else {
-            response = RESPParser::simple_string("OK");
-        }
-        LOG_INFO("REPLConf: ", response);
     } else if (request_array[0] == "PSYNC") {
         master_repl_offset = 0;
         response = RESPParser::simple_string("FULLRESYNC " + master_repl_id + " " +
@@ -534,9 +523,12 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
         }
         client_state.erase(client_fd);
     } else if (request_array[0] == "REPLCONF") {
-        if (request_array[1] == "GETACK" || request_array[1] == "getack") {
-            response = RESPParser::array({"REPLCONF", "ACK", std::to_string(master_repl_offset)});
-            LOG_INFO("[Slave]: REPLCONF ACK ", std::to_string(master_repl_offset));
+        if (request_array[1] == "GETACK" || request_array[0] == "getack") {
+            response = RESPParser::array({"REPLCONF", "ACK ", std::to_string(master_repl_offset)});
+        } else if (request_array[1] == "ACK") {
+            LOG_INFO("Got REPLCONF ACK <value>", std::stoi(request_array[2]));
+            slave_fds[client_fd].repl_offset = std::stoi(request_array[2]);
+            LOG_INFO("repl_offset: ", std::stoi(request_array[2]));
         } else {
             response = RESPParser::simple_string("OK");
         }
@@ -583,7 +575,7 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
             }
         }
     } else if (request_array[0] == "CONFIG") {
-        if(request_array.size() < 3) {
+        if (request_array.size() < 3) {
             response = RESPParser::error_string("Wrong number of arguments for the command");
         } else {
             if (request_array[1] == "GET") {
@@ -594,8 +586,7 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
                 }
             }
         }
-    }
-    else {
+    } else {
         response = "-ERR unknown command\r\n";
     }
 
