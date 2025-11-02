@@ -43,6 +43,9 @@ void RedisServer::start() {
                     std::string response = execute_command(
                         repl.getFd(), request_array); // Execute like normal client cmd
                     LOG_INFO("Slave response: ", response);
+                    if(request_array[0] == "REPLCONF" && request_array[1] == "ACK"){
+                        send(repl.getFd(), response.c_str(), response.size(), 0);
+                    }
                 }
             } catch (const std::exception& e) {
                 LOG_ERROR("Failed to parse master command: ", e.what());
@@ -515,8 +518,8 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
         }
         client_state.erase(client_fd);
     } else if (request_array[0] == "REPLCONF") {
-        if (request_array[1] == "GETACK" || request_array[0] == "getack") {
-            response = RESPParser::array({"REPLCONF", "ACK ", std::to_string(master_repl_offset)});
+        if (request_array[1] == "GETACK" || request_array[1] == "getack") {
+            response = RESPParser::array({"REPLCONF", "ACK", std::to_string(master_repl_offset)});
         } else {
             response = RESPParser::simple_string("OK");
         }
