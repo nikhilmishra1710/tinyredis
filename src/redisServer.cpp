@@ -514,6 +514,13 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
             response = RESPParser::error_string("DISCARD without MULTI");
         }
         client_state.erase(client_fd);
+    } else if (request_array[0] == "REPLCONF") {
+        if (request_array[1] == "GETACK" || request_array[0] == "getack") {
+            response = RESPParser::array({"REPLCONF", "ACK ", std::to_string(master_repl_offset)});
+        } else {
+            response = RESPParser::simple_string("OK");
+        }
+        LOG_INFO("REPLConf: ", response);
     } else {
         response = "-ERR unknown command\r\n";
     }
