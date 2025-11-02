@@ -224,6 +224,7 @@ bool RedisServer::handle_client(int client_fd) {
         }
         LOG_INFO("REPLConf: ", response);
     } else if (request_array[0] == "PSYNC") {
+        master_repl_offset = 0;
         response = RESPParser::simple_string("FULLRESYNC " + master_repl_id + " " +
                                              std::to_string(master_repl_offset));
         send(client_fd, response.c_str(), response.size(), 0);
