@@ -227,13 +227,13 @@ bool RedisServer::handle_client(int client_fd) {
         master_repl_offset = 0;
         response = RESPParser::simple_string("FULLRESYNC " + master_repl_id + " " +
                                              std::to_string(master_repl_offset));
-        send(client_fd, response.c_str(), response.size(), 0);
+        
         std::string hex_str = "524544495330303131fa0972656469732d76657205372e322e30fa0a72656469732d"
                               "62697473c040fa056374696d65c26d08bc65fa08757365642d6d656dc2b0c41000fa"
                               "08616f662d62617365c000fff06e3bfec0ff5aa2";
         std::string bin = hex_to_binary(hex_str);
         LOG_INFO("Bin RDB file: ", bin);
-        response = "$" + std::to_string(bin.size()) + "\r\n" + bin;
+        response += "$" + std::to_string(bin.size()) + "\r\n" + bin;
         slave_fds.push_back(client_fd);
     } else {
         response = execute_command(client_fd, request_array);
