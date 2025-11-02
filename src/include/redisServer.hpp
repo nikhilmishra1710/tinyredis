@@ -57,7 +57,7 @@ class RedisServer {
     RedisStore& redisStore;
     ReplicationManager& repl;
     
-    std::unordered_map<int, SlaveState> slave_fds;
+    std::map<int, SlaveState> slave_fds;
     std::unordered_map<int, ClientState> client_state;
     std::unordered_map<std::string, std::deque<int>> blocked_clients;
 
