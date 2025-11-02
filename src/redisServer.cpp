@@ -191,6 +191,8 @@ bool RedisServer::handle_client(int client_fd) {
             LOG_INFO("Propogating to slave fd: ", std::to_string(fd));
             send(fd, request.c_str(), request.size(), 0);
         }
+
+        master_repl_offset += request.size();
     }
 
     ClientState& state = client_state[client_fd];
