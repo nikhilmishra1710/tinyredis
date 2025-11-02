@@ -120,7 +120,7 @@ void RedisServer::start() {
 
         if (role == ServerRole::SLAVE && master_fd > 0 && FD_ISSET(master_fd, &read_fds)) {
             repl.handleMasterIO();
-            LOG_INFO("State: ", repl.getState());
+            LOG_INFO("[Slave] State: ", repl.getState());
         }
 
         check_blocked_clients_timeout();
@@ -179,7 +179,7 @@ int RedisServer::accept_client() {
 
 // Returns true if client still connected, false if disconnected
 bool RedisServer::handle_client(int client_fd) {
-    char buffer[1024] = {0};
+    char buffer[4096] = {0};
     int bytes = recv(client_fd, buffer, sizeof(buffer) - 1, 0);
     if (bytes <= 0)
         return false; // disconnected
