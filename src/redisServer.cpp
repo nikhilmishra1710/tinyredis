@@ -50,7 +50,7 @@ void RedisServer::start() {
                     }
                     int offset = 1 + std::to_string(request_array.size()).size() + 2;
                     for(const auto ele: request_array) {
-                        offset+=ele.size() + 2;
+                        offset+=1 + std::to_string(ele.size()).size() + 2 + ele.size() + 2;
                     }
                     master_repl_offset += offset;
                 }
