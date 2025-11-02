@@ -1,5 +1,6 @@
 #include "include/redisServer.hpp"
 #include "include/logger_macro.hpp"
+#include "include/redisPersistence.hpp"
 #include "include/redisStore.hpp"
 #include "include/replicationManager.hpp"
 #include "include/respParser.hpp"
@@ -25,8 +26,8 @@
 #include <utility>
 #include <vector>
 
-RedisServer::RedisServer(int port_, RedisStore& store_, ReplicationManager& repl_)
-    : port(port_), redisStore(store_), repl(repl_), role(ServerRole::MASTER) {
+RedisServer::RedisServer(int port_, RedisStore& store_, ReplicationManager& repl_, RedisPersistence& persist_)
+    : port(port_), redisStore(store_), repl(repl_), persist(persist_), role(ServerRole::MASTER) {
     master_repl_id = "8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb";
     master_repl_offset = 0;
 };
@@ -582,7 +583,20 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
                 }
             }
         }
-    } else {
+    } else if (request_array[0] == "CONFIG") {
+        if(request_array.size() < 3) {
+            response = RESPParser::error_string("Wrong number of arguments for the command");
+        } else {
+            if (request_array[1] == "GET") {
+                if (request_array[2] == "dir") {
+                    response = RESPParser::array({"dir", persist.getDir()});
+                } else if (request_array[2] == "dbfilename") {
+                    response = RESPParser::array({"dbfilename", persist.getDbFileName()});
+                }
+            }
+        }
+    }
+    else {
         response = "-ERR unknown command\r\n";
     }
 

@@ -1,3 +1,4 @@
+#include "redisPersistence.hpp"
 #include "redisStore.hpp"
 #include "replicationManager.hpp"
 #include <arpa/inet.h>
@@ -42,7 +43,7 @@ struct SlaveState {
 
 class RedisServer {
   public:
-    RedisServer(int port, RedisStore& store_, ReplicationManager& repl_);
+    RedisServer(int port, RedisStore& store_, ReplicationManager& repl_, RedisPersistence& persist_);
     void start();
     void setup_master_server(const std::string& master);
 
@@ -56,6 +57,7 @@ class RedisServer {
     
     RedisStore& redisStore;
     ReplicationManager& repl;
+    RedisPersistence &persist;
     
     std::map<int, SlaveState> slave_fds;
     std::unordered_map<int, ClientState> client_state;
