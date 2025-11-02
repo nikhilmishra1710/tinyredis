@@ -9,6 +9,7 @@
 #include <bits/types/struct_timeval.h>
 #include <cerrno>
 #include <chrono>
+#include <cstddef>
 #include <cstring>
 #include <exception>
 #include <fcntl.h>
@@ -49,8 +50,8 @@ void RedisServer::start() {
                         send(repl.getFd(), response.c_str(), response.size(), 0);
                     }
                     int offset = 1 + std::to_string(request_array.size()).size() + 2;
-                    for(const auto ele: request_array) {
-                        offset+=1 + std::to_string(ele.size()).size() + 2 + ele.size() + 2;
+                    for (const auto ele : request_array) {
+                        offset += 1 + std::to_string(ele.size()).size() + 2 + ele.size() + 2;
                     }
                     master_repl_offset += offset;
                 }
@@ -194,7 +195,7 @@ bool RedisServer::handle_client(int client_fd) {
     std::vector<std::string> request_array = RESPParser::parse_resp(request);
 
     if (is_write_command(request_array[0]) && slave_fds.size() > 0) {
-        for (const int fd : slave_fds) {
+        for (const auto [fd, state] : slave_fds) {
             LOG_INFO("Propogating to slave fd: ", std::to_string(fd));
             send(fd, request.c_str(), request.size(), 0);
         }
@@ -219,6 +220,8 @@ bool RedisServer::handle_client(int client_fd) {
     } else if (request_array[0] == "REPLCONF") {
         if (request_array[1] == "GETACK" || request_array[0] == "getack") {
             response = RESPParser::array({"REPLCONF", "ACK ", std::to_string(master_repl_offset)});
+        } else if (request_array[1] == "ACK") {
+            LOG_INFO("Got REPLCONF ACK <value>");
         } else {
             response = RESPParser::simple_string("OK");
         }
@@ -227,14 +230,15 @@ bool RedisServer::handle_client(int client_fd) {
         master_repl_offset = 0;
         response = RESPParser::simple_string("FULLRESYNC " + master_repl_id + " " +
                                              std::to_string(master_repl_offset));
-        
+
         std::string hex_str = "524544495330303131fa0972656469732d76657205372e322e30fa0a72656469732d"
                               "62697473c040fa056374696d65c26d08bc65fa08757365642d6d656dc2b0c41000fa"
                               "08616f662d62617365c000fff06e3bfec0ff5aa2";
         std::string bin = hex_to_binary(hex_str);
         LOG_INFO("Bin RDB file: ", bin);
         response += "$" + std::to_string(bin.size()) + "\r\n" + bin;
-        slave_fds.push_back(client_fd);
+        SlaveState state = {client_fd, "", (size_t) master_repl_offset, false};
+        slave_fds[client_fd] = state;
     } else {
         response = execute_command(client_fd, request_array);
     }
@@ -533,6 +537,25 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
             response = RESPParser::simple_string("OK");
         }
         LOG_INFO("REPLConf: ", response);
+    } else if (request_array[0] == "WAIT") {
+        if (request_array.size() != 3) {
+            response = RESPParser::error_string("Wrong number of arguments for the command");
+        } else {
+            int num_replicas = std::stoi(request_array[1]);
+            double block_ms = std::stod(request_array[2]);
+            if (num_replicas == 0) {
+                response = ":0\r\n";
+            } else {
+                ClientState state = {
+                    client_fd,       "",    {0, 0}, block_ms,    std::chrono::steady_clock::now(),
+                    BlockType::WAIT, false, {},     num_replicas};
+                client_state[client_fd] = state;
+                for (auto& [fd, slave] : slave_fds) {
+                    std::string cmd = "*3\r\n$8\r\nREPLCONF\r\n$3\r\nGET\r\n$3\r\nACK\r\n";
+                    send(fd, cmd.c_str(), cmd.size(), 0);
+                }
+            }
+        }
     } else {
         response = "-ERR unknown command\r\n";
     }
@@ -543,14 +566,27 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
 void RedisServer::check_blocked_clients_timeout() {
     auto now = std::chrono::steady_clock::now();
     std::vector<int> to_unblock;
-    for (auto& [fd, state] : client_state) {
 
+    for (auto& [fd, state] : client_state) {
         if (state.key != "" && state.timeout > 0) {
             LOG_DEBUG("Checking blocked client: ", fd, " key: ", state.key,
                       " timeout: ", state.timeout);
             double elapsed = std::chrono::duration<double>(now - state.start).count();
             if (elapsed >= state.timeout) {
                 to_unblock.push_back(fd);
+            }
+            if (state.block_type == BlockType::WAIT) {
+                int acks = 0;
+                for (auto& [sfd, slave] : slave_fds) {
+                    if (slave.repl_offset >= state.num_replicas)
+                        ++acks;
+                }
+                if (acks >= state.num_replicas || elapsed >= state.timeout) {
+                    std::string response = ":" + std::to_string(acks) + "\r\n";
+                    send(fd, response.c_str(), response.size(), 0);
+                    LOG_INFO("WAIT finished for client ", fd, ": acks=", acks);
+                    to_unblock.push_back(fd);
+                }
             }
         }
     }
@@ -559,7 +595,9 @@ void RedisServer::check_blocked_clients_timeout() {
         for (int fd : to_unblock) {
             auto& state = client_state[fd];
             std::string response = RESPParser::null_array();
-            send(fd, response.c_str(), response.size(), 0);
+            if (state.block_type != BlockType::WAIT) {
+                send(fd, response.c_str(), response.size(), 0);
+            }
             blocked_clients[state.key].erase(std::remove(blocked_clients[state.key].begin(),
                                                          blocked_clients[state.key].end(), fd));
             if (blocked_clients[state.key].empty()) {
@@ -611,7 +649,6 @@ void RedisServer::check_blocked_clients(int client_fd, const std::string& key) {
 }
 
 bool RedisServer::is_write_command(const std::string& cmd) {
-    static std::unordered_set<std::string> write_cmd = {"SET",  "RPUSH",
-                                                        "LPUSH", "XADD", "INCR"};
+    static std::unordered_set<std::string> write_cmd = {"SET", "RPUSH", "LPUSH", "XADD", "INCR"};
     return write_cmd.count(cmd) > 0;
 }

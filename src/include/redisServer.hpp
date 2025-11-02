@@ -16,9 +16,9 @@
 enum class ServerRole { MASTER, SLAVE };
 
 const std::unordered_map<ServerRole, std::string> role_map = {{ServerRole::MASTER, "master"},
-                                              {ServerRole::SLAVE, "slave"}};
+                                                              {ServerRole::SLAVE, "slave"}};
 
-enum class BlockType { BLPOP, XREAD, NONE };
+enum class BlockType { WAIT, BLPOP, XREAD, NONE };
 
 struct ClientState {
     int client_fd;
@@ -29,6 +29,15 @@ struct ClientState {
     BlockType block_type = BlockType::NONE;
     bool multi = false;
     std::vector<std::vector<std::string>> commands;
+    int num_replicas = 0;
+    int wait_target_offset = 0;
+};
+
+struct SlaveState {
+    int fd;
+    std::string write_buffer;
+    size_t repl_offset = 0; // bytes processed by slave
+    bool ack_pending = false;
 };
 
 class RedisServer {
@@ -42,13 +51,13 @@ class RedisServer {
     ServerRole role;
     std::string master_repl_id;
     std::pair<std::string, int> master_port;
-    std::vector<int> slave_fds;
     int master_repl_offset;
     int server_fd;
-
+    
     RedisStore& redisStore;
     ReplicationManager& repl;
-
+    
+    std::unordered_map<int, SlaveState> slave_fds;
     std::unordered_map<int, ClientState> client_state;
     std::unordered_map<std::string, std::deque<int>> blocked_clients;
 
