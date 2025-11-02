@@ -96,6 +96,11 @@ void ReplicationManager::advanceHandshake(const std::string& reply) {
         if (reply.find("+FULLRESYNC") == 0) {
             LOG_INFO("Full resync started: ", reply);
             master.state = ReplState::SYNCED;
+            if (reply.find("$") == 0) { // fake snapshot data
+                LOG_INFO("Received snapshot: ", reply);
+                master.state = ReplState::CONNECTED;
+                LOG_INFO("Replication handshake complete!");
+            }
         }
         break;
 
