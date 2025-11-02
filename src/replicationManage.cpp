@@ -55,7 +55,7 @@ bool ReplicationManager::readFromMaster() {
         return false;
     buf[n] = '\0';
     master.recv_buffer.append(buf);
-    
+
     if (master.state < ReplState::CONNECTED) {
         advanceHandshake(master.recv_buffer);
     } else {
@@ -98,7 +98,6 @@ void ReplicationManager::advanceHandshake(const std::string& reply) {
             LOG_INFO("Full resync started: ", reply);
             master.state = ReplState::SYNCED;
             if (reply.find("$") != std::string::npos) { // fake snapshot data
-                LOG_INFO("Received snapshot: ", reply);
                 master.state = ReplState::CONNECTED;
                 LOG_INFO("Replication handshake complete!");
             }

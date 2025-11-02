@@ -4,7 +4,7 @@
 #include <functional>
 #include <string>
 
-enum class ReplState {
+enum ReplState {
     DISCONNECTED,
     CONNECTING,
     WAIT_CONNECT,

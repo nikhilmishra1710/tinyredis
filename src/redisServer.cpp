@@ -123,6 +123,7 @@ void RedisServer::start() {
 
         if (role == ServerRole::SLAVE && master_fd > 0 && FD_ISSET(master_fd, &read_fds)) {
             repl.handleMasterIO();
+            LOG_INFO("State: ",repl.getState());
         }
 
         check_blocked_clients_timeout();
