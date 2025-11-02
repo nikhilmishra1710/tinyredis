@@ -57,7 +57,9 @@ bool ReplicationManager::readFromMaster() {
     master.recv_buffer.append(buf);
     if (master.state < ReplState::CONNECTED) {
         advanceHandshake(master.recv_buffer);
-    } else if (onCommand) {
+    }
+    if (onCommand) {
+        if (master.state >= ReplState::CONNECTED)
         onCommand(master.recv_buffer);
     }
 
