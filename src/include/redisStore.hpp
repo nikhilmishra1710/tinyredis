@@ -37,6 +37,7 @@ class RedisStore {
     std::optional<std::string> xread(const std::vector<std::string> keys,
                                      const std::vector<std::string> ids);
     std::pair<bool, long long> incr(const std::string& key);
+    std::vector<std::string> keys(const std::string& matcher);
 
     std::pair<uint64_t, uint64_t> parse_xread_id(const std::string& key, const std::string& id);
     std::pair<uint64_t, uint64_t> get_max_xread_id(const std::string& key);

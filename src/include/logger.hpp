@@ -7,7 +7,7 @@
 #include <mutex>
 #include <string>
 
-typedef enum { DEBUG, INFO, WARNING, ERROR } LogLevel;
+typedef enum { DEBUG, INFO, WARN, ERROR } LogLevel;
 
 class Logger {
 public:
@@ -52,7 +52,7 @@ public:
 
   template <typename... Args>
   void warn(const char *file, int line, const char *func, Args &&...args) {
-    log(LogLevel::WARNING, file, line, func, std::forward<Args>(args)...);
+    log(LogLevel::WARN, file, line, func, std::forward<Args>(args)...);
   }
 
   template <typename... Args>
@@ -87,7 +87,7 @@ private:
       return "\033[36mDEBUG\033[0m";
     case LogLevel::INFO:
       return "\033[32mINFO\033[0m";
-    case LogLevel::WARNING:
+    case LogLevel::WARN:
       return "\033[33mWARN\033[0m";
     case LogLevel::ERROR:
       return "\033[31mERROR\033[0m";

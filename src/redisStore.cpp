@@ -347,6 +347,7 @@ std::optional<std::string> RedisStore::xread(const std::vector<std::string> keys
 }
 
 std::pair<bool, long long> RedisStore::incr(const std::string& key) {
+    std::unique_lock<std::shared_mutex> write_lock(store_lock);
     if (store.find(key) == store.end()) {
         store[key] = std::make_shared<StringValue>("1");
         return {true, 1};
@@ -363,6 +364,19 @@ std::pair<bool, long long> RedisStore::incr(const std::string& key) {
     } catch (...) {
         return {false, -1};
     }
+}
+
+std::vector<std::string> RedisStore::keys(const std::string& matcher) {
+    std::shared_lock<std::shared_mutex> read_lock(store_lock);
+
+    std::vector<std::string> resp;
+    if (matcher == "*") {
+        for (const auto& [key, val] : store) {
+            resp.push_back(key);
+        }
+    }
+
+    return resp;
 }
 
 std::pair<uint64_t, uint64_t> RedisStore::get_max_xread_id(const std::string& key) {
