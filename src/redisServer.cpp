@@ -619,7 +619,7 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
             const std::string& channel = request_array[1];
             int val = pubSub.subscribe(client_fd, channel);
             if (val != -1) {
-                response = RESPParser::array({"SUBSCRIBE", channel, std::to_string(val)});
+                response = RESPParser::array({"subscribe", channel, std::to_string(val)});
             } else {
                 response = RESPParser::error_string("Some error occured in SUBSCRIBE");
             }
