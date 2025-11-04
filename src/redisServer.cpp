@@ -46,7 +46,7 @@ void RedisServer::start() {
         repl.connectToMaster(master_port.first, master_port.second);
         repl.setCommandCallback([this](const std::string& rawCmd) {
             LOG_DEBUG("[Replication] Command from master: ", rawCmd);
-            if (repl.getState() != ReplState::CONNECTED && rawCmd[0] != '*')
+            if (repl.getState() != ReplState::CONNECTED || rawCmd[0] != '*')
                 return;
             try {
                 std::vector<std::vector<std::string>> request_arrays =
