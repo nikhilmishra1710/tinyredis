@@ -665,6 +665,30 @@ std::string RedisServer::execute_command_sub_mode(int client_fd,
     if (request_array[0] == "PING") {
         response = RESPParser::array({"pong", ""});
         LOG_INFO("respone ", response);
+    } else if (request_array[0] == "SUBSCRIBE") {
+        if (request_array.size() != 2) {
+            response = RESPParser::error_string("Wrong number of arguments for the commands");
+        } else {
+            const std::string& channel = request_array[1];
+            int val = pubSub.subscribe(client_fd, channel);
+            if (val != -1) {
+                ClientState state = {client_fd,
+                                     "",
+                                     {},
+                                     0,
+                                     std::chrono::steady_clock::now(),
+                                     BlockType::NONE,
+                                     false,
+                                     {},
+                                     0,
+                                     0,
+                                     true};
+                client_state[client_fd] = state;
+                response = RESPParser::subscribe(std::make_tuple("subscribe", channel, val));
+            } else {
+                response = RESPParser::error_string("Some error occured in SUBSCRIBE");
+            }
+        }
     } else {
         response =
             RESPParser::error_string("Can't execute '" + request_array[0] + "' in subscribed mode");
