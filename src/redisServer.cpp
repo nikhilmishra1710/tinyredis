@@ -706,7 +706,7 @@ std::string RedisServer::execute_command_sub_mode(int client_fd,
         } else {
             int val = pubSub.unsubscribe(client_fd, request_array[1]);
             if (val != -1) {
-                response = RESPParser::subscribe(std::make_tuple("unsubscribed", request_array[1],val));
+                response = RESPParser::subscribe(std::make_tuple("unsubscribe", request_array[1],val));
             } else {
                 response = RESPParser::error_string("Error occured in UNSUBSCRIBE");
             }
