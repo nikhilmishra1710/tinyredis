@@ -652,6 +652,17 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
                 response = RESPParser::error_string("Some error occured in SUBSCRIBE");
             }
         }
+    } else if (request_array[0] == "PUBLISH") {
+        if (request_array.size() != 3) {
+            response = RESPParser::error_string("Wrong number of arguments for command");
+        } else {
+            int val = pubSub.publish(request_array[1], request_array[2]);
+            if (val != -1) {
+                response = RESPParser::number(val);
+            } else {
+                response = RESPParser::error_string("Error occured in PUBLISH");
+            }
+        }
     } else {
         response = "-ERR unknown command\r\n";
     }

@@ -14,7 +14,7 @@ class PubSubManager {
     // bool unsubscribe(int client_fd, const std::string& channel);
     // bool unsubscribe_all(int client_fd);
 
-    // void publish(const std::string& channel, const std::string& message);
+    int publish(const std::string& channel, const std::string& message);
     // std::vector<std::string> get_channels(int client_fd);
 
   private:
