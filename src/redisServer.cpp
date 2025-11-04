@@ -198,7 +198,7 @@ int RedisServer::accept_client() {
 
 // Returns true if client still connected, false if disconnected
 bool RedisServer::handle_client(int client_fd) {
-    char buffer[4096] = {0};
+    char buffer[2048] = {0};
     int bytes = recv(client_fd, buffer, sizeof(buffer) - 1, 0);
     if (bytes <= 0)
         return false; // disconnected
