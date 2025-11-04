@@ -73,6 +73,7 @@ class RedisServer {
     // Returns true if client still connected, false if disconnected
     bool handle_client(int client_fd);
     std::string execute_command(int client_fd, std::vector<std::string> request_array);
+    std::string execute_command_sub_mode(int client_fd, std::vector<std::string> request_array);
 
     void check_blocked_clients(int client_fd, const std::string& key);
     void check_blocked_clients_timeout();

@@ -49,8 +49,8 @@ void RedisServer::start() {
             if (rawCmd[0] == '$') {
                 size_t pos = 0;
                 std::string temp = RESPParser::parse_bulk_string(rawCmd, pos);
-                LOG_INFO("$ temp string: ",std::to_string(temp.size()) ," : ", temp);
-                rawCmd = rawCmd.substr(pos-2);
+                LOG_INFO("$ temp string: ", std::to_string(temp.size()), " : ", temp);
+                rawCmd = rawCmd.substr(pos - 2);
                 LOG_INFO("new rawCmd: ", rawCmd.size());
             }
             if (rawCmd[0] == '*') {
@@ -229,14 +229,9 @@ bool RedisServer::handle_client(int client_fd) {
     }
 
     if (state.is_subscribed) {
-        if (request_array[0] != "SUBSCRIBE" && request_array[0] != "UNSUBSCRIBE" &&
-            request_array[0] != "PSUBSCRIBE" && request_array[0] != "PUNSUBSCRIBE" &&
-            request_array[0] != "PING" && request_array[0] != "QUIT") {
-            response = RESPParser::error_string("Can't execute '" + request_array[0] +
-                                                "' in subscribed mode");
-            send(client_fd, response.c_str(), response.size(), 0);
-            return true;
-        }
+        response = execute_command_sub_mode(client_fd, request_array);
+        send(client_fd, response.c_str(), response.size(), 0);
+        return true;
     }
 
     if (request_array[0] == "info" || request_array[0] == "INFO") {
@@ -659,6 +654,19 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
         }
     } else {
         response = "-ERR unknown command\r\n";
+    }
+
+    return response;
+}
+
+std::string RedisServer::execute_command_sub_mode(int client_fd,
+                                                  std::vector<std::string> request_array) {
+    std::string response;
+    if (request_array[0] == "PING") {
+        response = RESPParser::array({"PONG", ""});
+    } else {
+        response =
+            RESPParser::error_string("Can't execute '" + request_array[0] + "' in subscribed mode");
     }
 
     return response;
