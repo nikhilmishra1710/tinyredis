@@ -1,5 +1,6 @@
 #include "include/redisServer.hpp"
 #include "include/logger_macro.hpp"
+#include "include/pubSubManager.hpp"
 #include "include/redisPersistence.hpp"
 #include "include/redisStore.hpp"
 #include "include/replicationManager.hpp"
@@ -27,8 +28,8 @@
 #include <vector>
 
 RedisServer::RedisServer(int port_, RedisStore& store_, ReplicationManager& repl_,
-                         RedisPersistence& persist_)
-    : port(port_), redisStore(store_), repl(repl_), persist(persist_), role(ServerRole::MASTER) {
+                         RedisPersistence& persist_, PubSubManager& pubSub_)
+    : port(port_), redisStore(store_), repl(repl_), persist(persist_), pubSub(pubSub_),role(ServerRole::MASTER) {
     master_repl_id = "8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb";
     master_repl_offset = 0;
 };
@@ -43,7 +44,8 @@ void RedisServer::start() {
         repl.connectToMaster(master_port.first, master_port.second);
         repl.setCommandCallback([this](const std::string& rawCmd) {
             LOG_DEBUG("[Replication] Command from master: ", rawCmd);
-            if(repl.getState() != ReplState::CONNECTED && rawCmd[0]!='*') return;
+            if (repl.getState() != ReplState::CONNECTED && rawCmd[0] != '*')
+                return;
             try {
                 std::vector<std::vector<std::string>> request_arrays =
                     RESPParser::parse_multi_resp(rawCmd);
@@ -609,6 +611,18 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
             resp = redisStore.keys("*");
             LOG_INFO("KEYS: Size of resp: ", std::to_string(resp.size()));
             response = RESPParser::array(resp);
+        }
+    } else if (request_array[0] == "SUBSCRIBE") {
+        if (request_array.size() != 2) {
+            response = RESPParser::error_string("Wrong number of arguments for the commands");
+        } else {
+            const std::string& channel = request_array[1];
+            int val = pubSub.subscribe(client_fd, channel);
+            if (val != -1) {
+                response = RESPParser::array({"SUBSCRIBE", channel, std::to_string(val)});
+            } else {
+                response = RESPParser::error_string("Some error occured in SUBSCRIBE");
+            }
         }
     } else {
         response = "-ERR unknown command\r\n";

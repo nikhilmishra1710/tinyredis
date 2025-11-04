@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <fstream>
 #include <string>
-#include <utility>
 #include <vector>
 
 RedisPersistence::RedisPersistence(const std::string& dir_, const std::string& dbFileName_)

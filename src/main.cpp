@@ -1,4 +1,5 @@
 #include "include/logger_macro.hpp"
+#include "include/pubSubManager.hpp"
 #include "include/redisPersistence.hpp"
 #include "include/redisServer.hpp"
 #include "include/redisStore.hpp"
@@ -28,7 +29,8 @@ int main(int argc, char* argv[]) {
     RedisStore store;
     RedisPersistence persist(dir, dbFileName);
     ReplicationManager repl(port);
-    RedisServer server(port, store, repl, persist);
+    PubSubManager pubSub;
+    RedisServer server(port, store, repl, persist, pubSub);
     if (!master.empty()) {
         server.setup_master_server(master);
     }
