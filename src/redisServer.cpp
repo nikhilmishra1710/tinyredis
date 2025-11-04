@@ -49,9 +49,9 @@ void RedisServer::start() {
             if (rawCmd[0] == '$') {
                 size_t pos = 0;
                 std::string temp = RESPParser::parse_bulk_string(rawCmd, pos);
-                LOG_INFO("$ temp string: ", temp);
+                LOG_INFO("$ temp string: ",std::to_string(temp.size()) ," : ", temp);
                 rawCmd = rawCmd.substr(pos);
-                LOG_INFO("new rawCmd: ", rawCmd);
+                LOG_INFO("new rawCmd: ", rawCmd.size());
             }
             if (rawCmd[0] == '*') {
 
