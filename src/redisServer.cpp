@@ -30,7 +30,8 @@
 
 RedisServer::RedisServer(int port_, RedisStore& store_, ReplicationManager& repl_,
                          RedisPersistence& persist_, PubSubManager& pubSub_)
-    : port(port_), redisStore(store_), repl(repl_), persist(persist_), pubSub(pubSub_),role(ServerRole::MASTER) {
+    : port(port_), redisStore(store_), repl(repl_), persist(persist_), pubSub(pubSub_),
+      role(ServerRole::MASTER) {
     master_repl_id = "8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb";
     master_repl_offset = 0;
 };
@@ -214,6 +215,17 @@ bool RedisServer::handle_client(int client_fd) {
         if (request_array[0] != "EXEC" && request_array[0] != "DISCARD") {
             state.commands.push_back(request_array);
             response = RESPParser::simple_string("QUEUED");
+            send(client_fd, response.c_str(), response.size(), 0);
+            return true;
+        }
+    }
+
+    if (state.is_subscribed) {
+        if (request_array[0] != "SUBSCRIBE" && request_array[0] != "UNSUBSCRIBE" &&
+            request_array[0] != "PSUBSCRIBE" && request_array[0] != "PUNSUBSCRIBE" &&
+            request_array[0] != "PING" && request_array[0] != "QUIT") {
+            response = RESPParser::error_string("Can't execute " + request_array[0] +
+                                                " in subscribed mode");
             send(client_fd, response.c_str(), response.size(), 0);
             return true;
         }
@@ -620,6 +632,18 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
             const std::string& channel = request_array[1];
             int val = pubSub.subscribe(client_fd, channel);
             if (val != -1) {
+                ClientState state = {client_fd,
+                                     "",
+                                     {},
+                                     0,
+                                     std::chrono::steady_clock::now(),
+                                     BlockType::NONE,
+                                     false,
+                                     {},
+                                     0,
+                                     0,
+                                     true};
+                client_state[client_fd] = state;
                 response = RESPParser::subscribe(std::make_tuple("subscribe", channel, val));
             } else {
                 response = RESPParser::error_string("Some error occured in SUBSCRIBE");

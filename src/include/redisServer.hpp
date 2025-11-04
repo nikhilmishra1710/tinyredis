@@ -33,6 +33,8 @@ struct ClientState {
     std::vector<std::vector<std::string>> commands;
     int num_replicas = 0;
     int wait_target_offset = 0;
+
+    bool is_subscribed = false;
 };
 
 struct SlaveState {
