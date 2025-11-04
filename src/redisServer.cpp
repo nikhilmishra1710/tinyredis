@@ -22,6 +22,7 @@
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/types.h>
+#include <tuple>
 #include <unistd.h>
 #include <unordered_set>
 #include <utility>
@@ -619,7 +620,7 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
             const std::string& channel = request_array[1];
             int val = pubSub.subscribe(client_fd, channel);
             if (val != -1) {
-                response = RESPParser::array({"subscribe", channel, std::to_string(val)});
+                response = RESPParser::subscribe(std::make_tuple("subscribe", channel, val));
             } else {
                 response = RESPParser::error_string("Some error occured in SUBSCRIBE");
             }

@@ -90,6 +90,15 @@ std::string RESPParser::xread(
     return response;
 }
 
+std::string RESPParser::subscribe(std::tuple<std::string, std::string, int> elements) {
+    std::string response = "*3"+CRLF;
+    response += bulk_string(std::get<0>(elements));
+    response += bulk_string(std::get<1>(elements));
+    response += number(std::get<2>(elements));
+
+    return response;
+}
+
 int RESPParser::parse_number(const std::string& input, size_t& pos) {
     size_t end = input.find(CRLF, pos);
     if (end == std::string::npos)
