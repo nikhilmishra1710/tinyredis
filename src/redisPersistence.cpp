@@ -110,6 +110,8 @@ std::vector<std::tuple<std::string, std::string, int>> RedisPersistence::loadDat
             LOG_WARN("Unknown_opcode: ", std::hex, (int) opcode);
         }
     }
+
+    rdbFile.close();
     return state;
 }
 

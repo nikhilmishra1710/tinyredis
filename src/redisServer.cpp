@@ -79,6 +79,7 @@ void RedisServer::start() {
 
         if (role == ServerRole::SLAVE && master_fd > 0) {
             FD_SET(master_fd, &read_fds);
+            LOG_INFO("Added master_fd");
             max_fd = std::max(max_fd, master_fd);
         }
 
