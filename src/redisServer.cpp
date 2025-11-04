@@ -224,8 +224,8 @@ bool RedisServer::handle_client(int client_fd) {
         if (request_array[0] != "SUBSCRIBE" && request_array[0] != "UNSUBSCRIBE" &&
             request_array[0] != "PSUBSCRIBE" && request_array[0] != "PUNSUBSCRIBE" &&
             request_array[0] != "PING" && request_array[0] != "QUIT") {
-            response = RESPParser::error_string("Can't execute " + request_array[0] +
-                                                " in subscribed mode");
+            response = RESPParser::error_string("Can't execute '" + request_array[0] +
+                                                "' in subscribed mode");
             send(client_fd, response.c_str(), response.size(), 0);
             return true;
         }
