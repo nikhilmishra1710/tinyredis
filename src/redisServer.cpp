@@ -700,7 +700,19 @@ std::string RedisServer::execute_command_sub_mode(int client_fd,
                 response = RESPParser::error_string("Some error occured in SUBSCRIBE");
             }
         }
-    } else {
+    } else if (request_array[0] == "UNSUBSCRIBE") {
+        if (request_array.size() != 2) {
+            response = RESPParser::error_string("Wrong number of arguments for command");
+        } else {
+            int val = pubSub.unsubscribe(client_fd, request_array[1]);
+            if (val != -1) {
+                response = RESPParser::number(val);
+            } else {
+                response = RESPParser::error_string("Error occured in UNSUBSCRIBE");
+            }
+        }
+    }
+    else {
         response =
             RESPParser::error_string("Can't execute '" + request_array[0] + "' in subscribed mode");
     }

@@ -36,3 +36,21 @@ int PubSubManager::publish(const std::string& channel, const std::string& messag
         return -1;
     }
 }
+
+int PubSubManager::unsubscribe(int client_fd, const std::string& channel) {
+    try {
+        std::unique_lock<std::shared_mutex> lock(pub_lock);
+        std::unordered_set<int> client_fds = channel_subscribers[channel];
+        client_fds.erase(client_fd);
+        channel_subscribers[channel] = client_fds;
+
+        std::unordered_set<std::string> channel_sub = client_channels[client_fd];
+        channel_sub.erase(channel);
+        client_channels[client_fd] = channel_sub;
+
+        return channel_sub.size();
+    } catch (...) {
+        LOG_ERROR("Error in unsubscribe fd: ", client_fd, " channel: ", channel);
+        return -1;
+    }
+}
