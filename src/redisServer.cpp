@@ -65,7 +65,7 @@ void RedisServer::start() {
                     master_repl_offset += offset;
                 }
             } catch (const std::exception& e) {
-                LOG_ERROR("Failed to parse master command: ", e.what());
+                LOG_ERROR("Failed to parse master command: ",rawCmd," => ", e.what());
             }
         });
     }
