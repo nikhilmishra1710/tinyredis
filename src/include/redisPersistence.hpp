@@ -13,7 +13,7 @@ class RedisPersistence {
     std::string getDir();
     std::string getDbFileName();
 
-    std::vector<std::pair<std::string, std::string>> loadDataset();
+    std::vector<std::tuple<std::string, std::string, int>> loadDataset();
 
   private:
     std::string dir;

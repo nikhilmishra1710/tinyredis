@@ -35,8 +35,8 @@ RedisServer::RedisServer(int port_, RedisStore& store_, ReplicationManager& repl
 
 void RedisServer::start() {
     auto db_state = persist.loadDataset();
-    for (const auto& [key, val] : db_state) {
-        redisStore.set(key, val, std::chrono::milliseconds{-1});
+    for (const auto& [key, val, time_out] : db_state) {
+        redisStore.set(key, val, std::chrono::milliseconds{time_out});
     }
     setup_server_socket();
     if (role == ServerRole::SLAVE) {
