@@ -29,7 +29,7 @@ struct MasterConn {
 
 class ReplicationManager {
 public:
-    using CommandCallback = std::function<void(const std::string&)>;
+    using CommandCallback = std::function<void(std::string&)>;
 
     ReplicationManager(int port_) : port(port_) {}
     bool connectToMaster(const std::string& host, int port);

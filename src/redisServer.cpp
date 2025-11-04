@@ -44,28 +44,36 @@ void RedisServer::start() {
     setup_server_socket();
     if (role == ServerRole::SLAVE) {
         repl.connectToMaster(master_port.first, master_port.second);
-        repl.setCommandCallback([this](const std::string& rawCmd) {
+        repl.setCommandCallback([this](std::string& rawCmd) {
             LOG_DEBUG("[Replication] Command from master: ", rawCmd);
-            if (repl.getState() != ReplState::CONNECTED || rawCmd[0] != '*')
-                return;
-            try {
-                std::vector<std::vector<std::string>> request_arrays =
-                    RESPParser::parse_multi_resp(rawCmd);
-                for (const auto request_array : request_arrays) {
-                    std::string response = execute_command(
-                        repl.getFd(), request_array); // Execute like normal client cmd
-                    LOG_INFO("Slave response: ", response);
-                    if (request_array[0] == "REPLCONF" && request_array[1] == "GETACK") {
-                        send(repl.getFd(), response.c_str(), response.size(), 0);
+            if (rawCmd[0] == '$') {
+                size_t pos = 0;
+                std::string temp = RESPParser::parse_bulk_string(rawCmd, pos);
+                LOG_INFO("$ temp string: ", temp);
+                rawCmd = rawCmd.substr(pos);
+                LOG_INFO("new rawCmd: ", rawCmd);
+            }
+            if (rawCmd[0] == '*') {
+
+                try {
+                    std::vector<std::vector<std::string>> request_arrays =
+                        RESPParser::parse_multi_resp(rawCmd);
+                    for (const auto request_array : request_arrays) {
+                        std::string response = execute_command(
+                            repl.getFd(), request_array); // Execute like normal client cmd
+                        LOG_INFO("Slave response: ", response);
+                        if (request_array[0] == "REPLCONF" && request_array[1] == "GETACK") {
+                            send(repl.getFd(), response.c_str(), response.size(), 0);
+                        }
+                        int offset = 1 + std::to_string(request_array.size()).size() + 2;
+                        for (const auto ele : request_array) {
+                            offset += 1 + std::to_string(ele.size()).size() + 2 + ele.size() + 2;
+                        }
+                        master_repl_offset += offset;
                     }
-                    int offset = 1 + std::to_string(request_array.size()).size() + 2;
-                    for (const auto ele : request_array) {
-                        offset += 1 + std::to_string(ele.size()).size() + 2 + ele.size() + 2;
-                    }
-                    master_repl_offset += offset;
+                } catch (const std::exception& e) {
+                    LOG_ERROR("Failed to parse master command: ", rawCmd, " => ", e.what());
                 }
-            } catch (const std::exception& e) {
-                LOG_ERROR("Failed to parse master command: ",rawCmd," => ", e.what());
             }
         });
     }
