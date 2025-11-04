@@ -56,11 +56,10 @@ bool ReplicationManager::readFromMaster() {
     buf[n] = '\0';
     master.recv_buffer.append(buf);
     LOG_INFO("[Slave] buffer: ", master.recv_buffer);
-    if (master.state < ReplState::CONNECTED) {
+    if (master.state < ReplState::CONNECTED)
         advanceHandshake(master.recv_buffer);
-    } else {
+    if (onCommand)
         onCommand(master.recv_buffer);
-    }
 
     master.recv_buffer.clear();
     return true;
