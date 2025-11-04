@@ -66,8 +66,11 @@ int main(int argc, char* argv[]) {
     // "*2\r\n$4\r\nINFO\r\n$11\r\nreplication\r\n",
     // "*3\r\n$3\r\nSET\r\n$5\r\nlist1\r\n$3\r\n5.5\r\n",
     // "*3\r\n$4\r\nWAIT\r\n$1\r\n1\r\n$6\r\n100000"
-    std::vector<std::string> request = {"*3\r\n$6\r\nCONFIG\r\n$3\r\nGET\r\n$3\r\ndir\r\n",
-                                        "*3\r\n$6\r\nCONFIG\r\n$3\r\nGET\r\n$10\r\ndbfilename\r\n"};
+    //
+    // "*3\r\n$6\r\nCONFIG\r\n$3\r\nGET\r\n$3\r\ndir\r\n",
+    // "*3\r\n$6\r\nCONFIG\r\n$3\r\nGET\r\n$10\r\ndbfilename\r\n"
+    std::vector<std::string> request = {"*2\r\n$9\r\nSUBSCRIBE\r\n$7\r\nchannel1\r\n",
+                                        "*1\r\n$4\r\nPING\r\n"};
     for (int i = 0; i < request.size(); i++) {
         send(sock_fd, request[i].c_str(), request[i].size(), 0);
         char buffer[1024] = {0};

@@ -663,7 +663,8 @@ std::string RedisServer::execute_command_sub_mode(int client_fd,
                                                   std::vector<std::string> request_array) {
     std::string response;
     if (request_array[0] == "PING") {
-        response = RESPParser::array({"PONG", ""});
+        response = RESPParser::array({"pong", ""});
+        LOG_INFO("respone ", response);
     } else {
         response =
             RESPParser::error_string("Can't execute '" + request_array[0] + "' in subscribed mode");
