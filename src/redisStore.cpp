@@ -381,11 +381,13 @@ std::vector<std::string> RedisStore::keys(const std::string& matcher) {
 
 int RedisStore::zadd(const std::string& key, const double score, const std::string& member) {
     std::unique_lock<std::shared_mutex> write_lock(store_lock);
+    LOG_INFO("ZADD key: ", key," score: ", score, " member: ", member);
     try {
         std::shared_ptr<SortedSetValue> entry =
             std::dynamic_pointer_cast<SortedSetValue>(store[key]);
         if (!entry) {
             entry = std::make_shared<SortedSetValue>();
+            store[key] = entry;
         }
 
         if (entry->members_score.find(member) != entry->members_score.end()) {

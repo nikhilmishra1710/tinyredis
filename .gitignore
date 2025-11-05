@@ -1047,3 +1047,6 @@ dkms.conf
 vcpkg_installed
 
 *.out
+
+redis
+client
