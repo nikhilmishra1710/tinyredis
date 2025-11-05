@@ -519,6 +519,11 @@ int RedisStore::zrem(const std::string& key, const std::string& member) {
 int RedisStore::geoadd(const std::string& key, double latitude, double longitude,
                        const std::string& member) {
     try {
+        if (latitude < GeoHelper::MIN_LATITUDE || latitude > GeoHelper::MAX_LATITUDE ||
+            longitude < GeoHelper::MIN_LONGITUDE || longitude > GeoHelper::MAX_LONGITUDE) {
+            return -2;
+        }
+
         double score = GeoHelper::encode(latitude, longitude);
         int val = zadd(key, score, member);
 

@@ -87,6 +87,7 @@ void RedisServer::start() {
                     LOG_ERROR("Failed to parse master command: ", rawCmd, " => ", e.what());
                 }
             }
+            rawCmd.clear();
         });
     }
 
@@ -742,10 +743,12 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
             response = RESPParser::error_string("Wrong number of arguments for command");
         } else {
             int val = redisStore.geoadd(request_array[1], std::stod(request_array[2]), std::stod(request_array[3]), request_array[4]);
-            if (val != -1) {
+            if (val >= 0) {
                 response = RESPParser::number(val);
-            } else {
+            } else if (val == -1) {
                 response = RESPParser::error_string("Some error occured in GEOADD");
+            } else {
+                response = RESPParser::error_string("ERR invalid longitude,latitude pair "+request_array[2]+","+request_array[3]);
             }
         }
     } else if (request_array[0] == "GEOPOS") {
