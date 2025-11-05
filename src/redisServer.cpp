@@ -46,6 +46,10 @@ void RedisServer::start() {
         repl.connectToMaster(master_port.first, master_port.second);
         repl.setCommandCallback([this](std::string& rawCmd) {
             LOG_DEBUG("[Replication] Command from master: ", rawCmd);
+            if (rawCmd[0] == '+') {
+                size_t pos = rawCmd.find("\r\n") + 2;
+                rawCmd = rawCmd.substr(pos);
+            }
             if (rawCmd[0] == '$') {
                 size_t pos = 0;
                 std::string temp = RESPParser::parse_bulk_string(rawCmd, pos);
