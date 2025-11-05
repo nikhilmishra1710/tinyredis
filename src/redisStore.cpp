@@ -1,4 +1,5 @@
 #include "include/redisStore.hpp"
+#include "include/geoHelper.hpp"
 #include "include/logger_macro.hpp"
 #include "include/redisValue.hpp"
 #include "include/respParser.hpp"
@@ -513,6 +514,34 @@ int RedisStore::zrem(const std::string& key, const std::string& member) {
     } catch (...) {
         return -1;
     }
+}
+
+int RedisStore::geoadd(const std::string& key, double latitude, double longitude,
+                       const std::string& member) {
+    try {
+        double score = GeoHelper::encode(latitude, longitude);
+        int val = zadd(key, score, member);
+
+        return val;
+    } catch (...) {
+        return -1;
+    }
+}
+
+std::vector<std::pair<double, double>> RedisStore::geopos(const std::string& key,
+                                                          const std::vector<std::string>& members) {
+    std::vector<std::pair<double, double>> response;
+    for (const auto& member : members) {
+        double score = zscore(key, member);
+        if (score == -1 || static_cast<uint64_t>(score) != score) {
+            response.push_back({360, 360});
+        } else {
+            std::pair<double, double> coords = GeoHelper::decode(static_cast<uint64_t>(score));
+            response.push_back(coords);
+        }
+    }
+
+    return response;
 }
 
 std::pair<uint64_t, uint64_t> RedisStore::get_max_xread_id(const std::string& key) {

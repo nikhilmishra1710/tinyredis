@@ -91,7 +91,7 @@ std::string RESPParser::xread(
 }
 
 std::string RESPParser::subscribe(std::tuple<std::string, std::string, int> elements) {
-    std::string response = "*3"+CRLF;
+    std::string response = "*3" + CRLF;
     response += bulk_string(std::get<0>(elements));
     response += bulk_string(std::get<1>(elements));
     response += number(std::get<2>(elements));
@@ -116,9 +116,10 @@ std::vector<std::string> RESPParser::parse_resp(const std::string& input) {
 std::vector<std::vector<std::string>> RESPParser::parse_multi_resp(const std::string& resp) {
     size_t pos = 0;
     std::vector<std::vector<std::string>> result;
-    while(pos<resp.size()) {
+    while (pos < resp.size()) {
         result.push_back(parse_array_internal(resp, pos));
-        LOG_INFO("resp size: ", std::to_string(resp.size()), " pos: ", std::to_string(pos), " result size: ", result.size());
+        LOG_INFO("resp size: ", std::to_string(resp.size()), " pos: ", std::to_string(pos),
+                 " result size: ", result.size());
     }
 
     return result;
@@ -155,7 +156,6 @@ std::string RESPParser::decode(const std::string& response) {
         case '+':
             result += decode_simple_string(response, idx);
             break;
-        
         }
     }
 
@@ -170,4 +170,23 @@ std::string RESPParser::decode_simple_string(const std::string& response, size_t
     }
     idx += 2;
     return result;
+}
+
+std::string RESPParser::geopos(const std::vector<std::pair<double, double>>& elements) {
+    std::string response;
+    response = "*" + std::to_string(elements.size()) + CRLF;
+    for (const auto ele : elements) {
+        if (ele.first == 360)
+            response += null_string();
+        else {
+            std::ostringstream oss;
+            oss << std::fixed << std::setprecision(17) << ele.first;
+            std::string lat = oss.str();
+            oss.clear();
+            oss << std::fixed << std::setprecision(17) << ele.second;
+            std::string lng = oss.str();
+            response += array({lat, lng});
+        }
+    }
+    return response;
 }

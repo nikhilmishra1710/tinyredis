@@ -30,6 +30,8 @@ class RESPParser {
     static std::string decode(const std::string& response);
     
     static std::string parse_bulk_string(const std::string& input, size_t& pos);
+
+    static std::string geopos(const std::vector<std::pair<double, double>>& elements);
   private:
     static int parse_number(const std::string& input, size_t& pos);
     static std::vector<std::string> parse_array_internal(const std::string& input, size_t& pos);
