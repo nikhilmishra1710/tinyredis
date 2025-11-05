@@ -188,5 +188,6 @@ std::string RESPParser::geopos(const std::vector<std::pair<double, double>>& ele
             response += array({lat, lng});
         }
     }
+    LOG_INFO("GEOPOS: ", response);
     return response;
 }
