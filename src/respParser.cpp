@@ -182,6 +182,7 @@ std::string RESPParser::geopos(const std::vector<std::pair<double, double>>& ele
             std::ostringstream oss;
             oss << std::fixed << std::setprecision(17) << ele.first;
             std::string lat = oss.str();
+            oss.str("");
             oss.clear();
             oss << std::fixed << std::setprecision(17) << ele.second;
             std::string lng = oss.str();
