@@ -524,7 +524,7 @@ int RedisStore::geoadd(const std::string& key, double longitude, double latitude
             return -2;
         }
 
-        double score = GeoHelper::encode(latitude, longitude);
+        double score = GeoHelper::encode(longitude, latitude);
         int val = zadd(key, score, member);
 
         return val;
