@@ -50,8 +50,15 @@ void RedisServer::start() {
                 size_t pos = 0;
                 std::string temp = RESPParser::parse_bulk_string(rawCmd, pos);
                 LOG_INFO("$ temp string: ", std::to_string(temp.size()), " : ", temp);
-                rawCmd = rawCmd.substr(pos - 2);
-                LOG_INFO("new rawCmd: ", rawCmd.size());
+                if (pos < rawCmd.size()) {
+                    rawCmd = rawCmd.substr(pos);
+                    LOG_INFO("new rawCmd: ", rawCmd.size());
+                } else {
+                    LOG_WARN("parse_bulk_string consumed entire rawCmd or pos out of bounds: pos=",
+                             pos, " size=", rawCmd.size());
+                    rawCmd.clear();
+                    return;
+                }
             }
             if (rawCmd[0] == '*') {
 
@@ -868,6 +875,7 @@ void RedisServer::check_blocked_clients(int client_fd, const std::string& key) {
 }
 
 bool RedisServer::is_write_command(const std::string& cmd) {
-    static std::unordered_set<std::string> write_cmd = {"SET", "RPUSH", "LPUSH", "XADD", "INCR", "ZADD"};
+    static std::unordered_set<std::string> write_cmd = {"SET",  "RPUSH", "LPUSH",
+                                                        "XADD", "INCR",  "ZADD"};
     return write_cmd.count(cmd) > 0;
 }
