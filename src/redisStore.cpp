@@ -381,7 +381,7 @@ std::vector<std::string> RedisStore::keys(const std::string& matcher) {
 
 int RedisStore::zadd(const std::string& key, const double score, const std::string& member) {
     std::unique_lock<std::shared_mutex> write_lock(store_lock);
-    LOG_INFO("ZADD key: ", key," score: ", score, " member: ", member);
+    LOG_INFO("ZADD key: ", key, " score: ", score, " member: ", member);
     try {
         std::shared_ptr<SortedSetValue> entry =
             std::dynamic_pointer_cast<SortedSetValue>(store[key]);
@@ -451,8 +451,11 @@ std::vector<std::string> RedisStore::zrange(const std::string& key, int start, i
     }
     int size = members_vector.size();
 
-    if (start < 0)
+    if (start < 0) {
         start = size + start;
+        if (start < 0)
+            start = 0;
+    }
     if (end < 0)
         end = size + end;
     if (end >= size)
