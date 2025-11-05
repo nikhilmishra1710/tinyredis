@@ -177,7 +177,7 @@ std::string RESPParser::geopos(const std::vector<std::pair<double, double>>& ele
     response = "*" + std::to_string(elements.size()) + CRLF;
     for (const auto ele : elements) {
         if (ele.first == 360)
-            response += null_string();
+            response += "*-1\r\n";
         else {
             std::ostringstream oss;
             oss << std::fixed << std::setprecision(17) << ele.first;
