@@ -57,7 +57,7 @@ void RedisServer::start() {
                 pos = temp.size();
                 if (pos < rawCmd.size()) {
                     rawCmd = rawCmd.substr(pos);
-                    LOG_INFO("new rawCmd: ", rawCmd.size());
+                    LOG_INFO("new rawCmd: ", rawCmd.size(), " : ", rawCmd);
                 } else {
                     LOG_WARN("parse_bulk_string consumed entire rawCmd or pos out of bounds: pos=",
                              pos, " size=", rawCmd.size());
