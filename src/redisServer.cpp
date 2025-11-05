@@ -151,7 +151,7 @@ void RedisServer::start() {
         }
 
         if (role == ServerRole::SLAVE && master_fd > 0 && FD_ISSET(master_fd, &read_fds)) {
-            repl.handleMasterIO();
+            while(repl.handleMasterIO());
             LOG_INFO("[Slave] State: ", repl.getState());
         }
 
