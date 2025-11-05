@@ -721,7 +721,9 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
             response = RESPParser::error_string("Wrong number of arguments for command");
         } else {
             double score = redisStore.zscore(request_array[1], request_array[2]);
-            response = RESPParser::bulk_string(std::to_string(score));
+            std::ostringstream oss;
+            oss << std::fixed << std::setprecision(17) << score;
+            response = RESPParser::bulk_string(oss.str());
         }
     } else if (request_array[0] == "ZREM") {
         if (request_array.size() != 3) {
