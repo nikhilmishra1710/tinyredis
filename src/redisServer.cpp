@@ -694,7 +694,7 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
             if (rank != -1) {
                 response = RESPParser::number(rank);
             } else {
-                response = RESPParser::error_string("Some error occured in ZRANK");
+                response = RESPParser::null_string();
             }
         }
     } else if (request_array[0] == "ZRANGE") {
