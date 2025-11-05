@@ -663,6 +663,66 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
                 response = RESPParser::error_string("Error occured in PUBLISH");
             }
         }
+    } else if (request_array[0] == "ZADD") {
+        if (request_array.size() != 4) {
+            response = RESPParser::error_string("Wrong number of arguments for command");
+        } else {
+            int add =
+                redisStore.zadd(request_array[1], std::stod(request_array[2]), request_array[3]);
+            if (add != -1) {
+                response = RESPParser::number(add);
+            } else {
+                response = RESPParser::error_string("Some error occured in ZADD");
+            }
+        }
+    } else if (request_array[0] == "ZRANK") {
+        if (request_array.size() != 3) {
+            response = RESPParser::error_string("Wrong number of arguments for command");
+        } else {
+            int rank = redisStore.zrank(request_array[1], request_array[2]);
+            if (rank != -1) {
+                response = RESPParser::number(rank);
+            } else {
+                response = RESPParser::error_string("Some error occured in ZRANK");
+            }
+        }
+    } else if (request_array[0] == "ZRANGE") {
+        if (request_array.size() != 4) {
+            response = RESPParser::error_string("Wrong number of arguments for command");
+        } else {
+            std::vector<std::string> range = redisStore.zrange(
+                request_array[1], std::stoi(request_array[2]), std::stoi(request_array[3]));
+            response = RESPParser::array(range);
+        }
+    } else if (request_array[0] == "ZCARD") {
+        if (request_array.size() != 2) {
+            response = RESPParser::error_string("Wrong number of arguments for command");
+        } else {
+            int card = redisStore.zcard(request_array[1]);
+            if (card != -1) {
+                response = RESPParser::number(card);
+            } else {
+                response = RESPParser::error_string("Some error occured in ZCARD");
+            }
+        }
+    } else if (request_array[0] == "ZSCORE") {
+        if (request_array.size() != 3) {
+            response = RESPParser::error_string("Wrong number of arguments for command");
+        } else {
+            double score = redisStore.zscore(request_array[1], request_array[2]);
+            response = RESPParser::bulk_string(std::to_string(score));
+        }
+    } else if (request_array[0] == "ZREM") {
+        if (request_array.size() != 3) {
+            response = RESPParser::error_string("Wrong number of arguments for command");
+        } else {
+            int rem = redisStore.zrem(request_array[1], request_array[2]);
+            if (rem != -1) {
+                response = RESPParser::number(rem);
+            } else {
+                response = RESPParser::error_string("Some error occured in ZREM");
+            }
+        }
     } else {
         response = "-ERR unknown command\r\n";
     }
@@ -706,13 +766,13 @@ std::string RedisServer::execute_command_sub_mode(int client_fd,
         } else {
             int val = pubSub.unsubscribe(client_fd, request_array[1]);
             if (val != -1) {
-                response = RESPParser::subscribe(std::make_tuple("unsubscribe", request_array[1],val));
+                response =
+                    RESPParser::subscribe(std::make_tuple("unsubscribe", request_array[1], val));
             } else {
                 response = RESPParser::error_string("Error occured in UNSUBSCRIBE");
             }
         }
-    }
-    else {
+    } else {
         response =
             RESPParser::error_string("Can't execute '" + request_array[0] + "' in subscribed mode");
     }
@@ -808,6 +868,6 @@ void RedisServer::check_blocked_clients(int client_fd, const std::string& key) {
 }
 
 bool RedisServer::is_write_command(const std::string& cmd) {
-    static std::unordered_set<std::string> write_cmd = {"SET", "RPUSH", "LPUSH", "XADD", "INCR"};
+    static std::unordered_set<std::string> write_cmd = {"SET", "RPUSH", "LPUSH", "XADD", "INCR", "ZADD"};
     return write_cmd.count(cmd) > 0;
 }

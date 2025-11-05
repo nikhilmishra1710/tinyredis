@@ -38,6 +38,12 @@ class RedisStore {
                                      const std::vector<std::string> ids);
     std::pair<bool, long long> incr(const std::string& key);
     std::vector<std::string> keys(const std::string& matcher);
+    int zadd(const std::string& key, const double score, const std::string& member);
+    int zrank(const std::string& key, const std::string &member);
+    std::vector<std::string> zrange(const std::string& key, int start, int end);
+    int zcard(const std::string& key);
+    double zscore(const std::string& key, const std::string& member);
+    int zrem(const std::string& key, const std::string& member);
 
     std::pair<uint64_t, uint64_t> parse_xread_id(const std::string& key, const std::string& id);
     std::pair<uint64_t, uint64_t> get_max_xread_id(const std::string& key);

@@ -379,6 +379,137 @@ std::vector<std::string> RedisStore::keys(const std::string& matcher) {
     return resp;
 }
 
+int RedisStore::zadd(const std::string& key, const double score, const std::string& member) {
+    std::unique_lock<std::shared_mutex> write_lock(store_lock);
+    try {
+        std::shared_ptr<SortedSetValue> entry =
+            std::dynamic_pointer_cast<SortedSetValue>(store[key]);
+        if (!entry) {
+            entry = std::make_shared<SortedSetValue>();
+        }
+
+        if (entry->members_score.find(member) != entry->members_score.end()) {
+            double old_score = entry->members_score[member];
+            entry->members_score[member] = score;
+            entry->score_members[old_score].erase(member);
+            entry->score_members[score].insert(member);
+            return 0;
+        }
+
+        entry->members_score[member] = score;
+        entry->score_members[score].insert(member);
+
+        return 1;
+    } catch (...) {
+        return -1;
+    }
+}
+
+int RedisStore::zrank(const std::string& key, const std::string& member) {
+    std::shared_lock<std::shared_mutex> read_lock(store_lock);
+
+    std::shared_ptr<SortedSetValue> entry = std::dynamic_pointer_cast<SortedSetValue>(store[key]);
+    if (!entry) {
+        return -1;
+    }
+
+    if (entry->members_score.find(member) == entry->members_score.end())
+        return -1;
+    double score = entry->members_score[member];
+    int rank = 0;
+
+    for (const auto& [scr, member_set] : entry->score_members) {
+        if (scr != score) {
+            rank += member_set.size();
+        } else {
+            for (const auto& mem : member_set) {
+                if (mem != member) {
+                    rank++;
+                }
+                return rank;
+            }
+        }
+    }
+
+    return rank;
+}
+
+std::vector<std::string> RedisStore::zrange(const std::string& key, int start, int end) {
+    std::shared_lock<std::shared_mutex> read_lock(store_lock);
+
+    std::shared_ptr<SortedSetValue> entry = std::dynamic_pointer_cast<SortedSetValue>(store[key]);
+    std::vector<std::string> members_vector;
+    if (!entry) {
+        return members_vector;
+    }
+    for (const auto& [score, mem_set] : entry->score_members) {
+        for (const auto& mem : mem_set) {
+            members_vector.push_back(mem);
+        }
+    }
+    int size = members_vector.size();
+
+    if (start < 0)
+        start = size + start;
+    if (end < 0)
+        end = size + end;
+    if (end >= size)
+        end = size - 1;
+
+    if (start > end)
+        return {};
+    return {members_vector.begin() + start, members_vector.begin() + end + 1};
+}
+
+int RedisStore::zcard(const std::string& key) {
+    std::shared_lock<std::shared_mutex> read_lock(store_lock);
+
+    std::shared_ptr<SortedSetValue> entry = std::dynamic_pointer_cast<SortedSetValue>(store[key]);
+    if (!entry)
+        return 0;
+
+    return entry->members_score.size();
+}
+
+double RedisStore::zscore(const std::string& key, const std::string& member) {
+    std::shared_lock<std::shared_mutex> read_lock(store_lock);
+
+    std::shared_ptr<SortedSetValue> entry = std::dynamic_pointer_cast<SortedSetValue>(store[key]);
+    if (!entry)
+        return -1;
+
+    if (entry->members_score.find(member) == entry->members_score.end())
+        return -1;
+
+    return entry->members_score[member];
+}
+
+int RedisStore::zrem(const std::string& key, const std::string& member) {
+    std::unique_lock<std::shared_mutex> write_lock(store_lock);
+    try {
+        std::shared_ptr<SortedSetValue> entry =
+            std::dynamic_pointer_cast<SortedSetValue>(store[key]);
+        if (!entry) {
+            return -1;
+        }
+
+        if (entry->members_score.find(member) != entry->members_score.end()) {
+            double old_score = entry->members_score[member];
+            entry->members_score.erase(member);
+            entry->score_members[old_score].erase(member);
+            if (entry->score_members[old_score].size() == 0) {
+                entry->score_members.erase(old_score);
+            }
+
+            return 1;
+        }
+
+        return 0;
+    } catch (...) {
+        return -1;
+    }
+}
+
 std::pair<uint64_t, uint64_t> RedisStore::get_max_xread_id(const std::string& key) {
     if (store.find(key) == store.end())
         return {0, 0};

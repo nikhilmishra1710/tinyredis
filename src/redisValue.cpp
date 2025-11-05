@@ -19,3 +19,7 @@ std::string ListValue::type() {
 std::string StreamValue::type() {
     return "stream";
 }
+
+std::string SortedSetValue::type() {
+    return "zset";
+}
