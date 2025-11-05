@@ -119,7 +119,7 @@ void ReplicationManager::advanceHandshake(const std::string& reply) {
 void ReplicationManager::handleMasterIO() {
     if (master.fd < 0)
         return;
-    readFromMaster();
+    while(readFromMaster());
 }
 
 void ReplicationManager::closeConnection() {
