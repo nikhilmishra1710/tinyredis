@@ -516,7 +516,7 @@ int RedisStore::zrem(const std::string& key, const std::string& member) {
     }
 }
 
-int RedisStore::geoadd(const std::string& key, double latitude, double longitude,
+int RedisStore::geoadd(const std::string& key, double longitude, double latitude,
                        const std::string& member) {
     try {
         if (latitude < GeoHelper::MIN_LATITUDE || latitude > GeoHelper::MAX_LATITUDE ||
