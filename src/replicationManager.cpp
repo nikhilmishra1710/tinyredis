@@ -49,7 +49,7 @@ bool ReplicationManager::sendCommand(const std::string& cmd) {
 }
 
 bool ReplicationManager::readFromMaster() {
-    char buf[4096];
+    char buf[5136];
     ssize_t n = recv(master.fd, buf, sizeof(buf) - 1, 0);
     if (n <= 0)
         return false;
