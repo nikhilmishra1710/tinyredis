@@ -21,7 +21,7 @@ class GeoHelper {
     constexpr static double LATITUDE_RANGE = MAX_LATITUDE - MIN_LATITUDE;
     constexpr static double LONGITUDE_RANGE = MAX_LONGITUDE - MIN_LONGITUDE;
 
-    constexpr static double EarthRadiusKm = 6372.8;
+    constexpr static double EarthRadiusKm = 6372797.560856;
     
     static uint64_t encode(double latitude, double longitude);
     static std::pair<double, double> decode(uint64_t score);

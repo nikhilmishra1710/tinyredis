@@ -549,6 +549,13 @@ std::vector<std::pair<double, double>> RedisStore::geopos(const std::string& key
     return response;
 }
 
+double RedisStore::geodist(const std::string& key, const std::string& place1, const std::string& place2) {
+    std::vector<std::pair<double, double>> coords = geopos(key, {place1, place2});
+    double distance = GeoHelper::HaversineDistance(coords[0], coords[1]);
+
+    return distance;
+}
+
 std::pair<uint64_t, uint64_t> RedisStore::get_max_xread_id(const std::string& key) {
     if (store.find(key) == store.end())
         return {0, 0};

@@ -758,6 +758,13 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
             std::vector<std::pair<double, double>> coords = redisStore.geopos(request_array[1], std::vector(request_array.begin()+2, request_array.end()));
             response = RESPParser::geopos(coords);
         }
+    } else if (request_array[0] == "GEODIST") {
+        if (request_array.size() != 4) {
+            response = RESPParser::error_string("Wrong number of arguments for command");
+        } else {
+            double dist = redisStore.geodist(request_array[1], request_array[2], request_array[3]);
+            response = RESPParser::bulk_string(std::to_string(dist));
+        }
     }
     else {
         response = "-ERR unknown command\r\n";
