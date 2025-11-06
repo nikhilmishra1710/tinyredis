@@ -82,10 +82,10 @@ double GeoHelper::DegreeToRadian(double angle)
 
 double GeoHelper::HaversineDistance(const std::pair<double, double>& p1, const std::pair<double, double>& p2)
 {
-	double latRad1 = DegreeToRadian(p1.first);
-	double latRad2 = DegreeToRadian(p2.first);
-	double lonRad1 = DegreeToRadian(p1.second);
-	double lonRad2 = DegreeToRadian(p2.second);
+	double lonRad1 = DegreeToRadian(p1.first);
+	double lonRad2 = DegreeToRadian(p2.first);
+	double latRad1 = DegreeToRadian(p1.second);
+	double latRad2 = DegreeToRadian(p2.second);
 
 	double diffLa = latRad2 - latRad1;
 	double doffLo = lonRad2 - lonRad1;
