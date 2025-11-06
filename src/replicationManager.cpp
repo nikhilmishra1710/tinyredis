@@ -59,11 +59,9 @@ bool ReplicationManager::readFromMaster() {
     if (n < 0) {
         if (errno == EAGAIN || errno == EWOULDBLOCK) {
             // No data available on non-blocking socket
-            LOG_DEBUG("No data available yet on master socket (EAGAIN/EWOULDBLOCK)");
             return true; // not a fatal error, just no data this cycle
         } else if (errno == EINTR) {
             // Interrupted by signal
-            LOG_DEBUG("recv() interrupted by signal, retrying...");
             return true;
         } else {
             LOG_ERROR("recv() failed: errno=", errno, " (", errno, ")");
