@@ -792,7 +792,7 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
             response = RESPParser::error_string("Wrong number of arguments for command");
         } else {
             if (request_array[1] == "GETUSER") {
-                response = "*2\r\n$5\r\nflags\r\n*0\r\n";
+                response = "*2\r\n$5\r\nflags\r\n*1\r\n$6\r\nnopass\r\n";
             } else {
                 response = RESPParser::bulk_string(user);
             }
