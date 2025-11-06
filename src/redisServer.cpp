@@ -34,6 +34,7 @@ RedisServer::RedisServer(int port_, RedisStore& store_, ReplicationManager& repl
       role(ServerRole::MASTER) {
     master_repl_id = "8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb";
     master_repl_offset = 0;
+    user = "default";
 };
 
 void RedisServer::start() {
@@ -786,7 +787,14 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
                 std::stod(request_array[6]) * factor);
             response = RESPParser::array(places);
         }
-    } else {
+    } else if (request_array[0] == "ACL") {
+        if (request_array.size() < 2) {
+            response = RESPParser::error_string("Wrong number of arguments for command");
+        } else {
+            response = RESPParser::bulk_string(user);
+        }
+    }
+    else {
         response = "-ERR unknown command\r\n";
     }
 

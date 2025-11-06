@@ -56,6 +56,7 @@ class RedisServer {
     std::string master_repl_id;
     std::pair<std::string, int> master_port;
     int master_repl_offset;
+    std::string user;
     int server_fd;
     
     RedisStore& redisStore;
