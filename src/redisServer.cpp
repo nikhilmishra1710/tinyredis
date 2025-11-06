@@ -791,10 +791,13 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
         if (request_array.size() < 2) {
             response = RESPParser::error_string("Wrong number of arguments for command");
         } else {
-            response = RESPParser::bulk_string(user);
+            if (request_array[1] == "GETUSER") {
+                response = RESPParser::array({"flags", ""});
+            } else {
+                response = RESPParser::bulk_string(user);
+            }
         }
-    }
-    else {
+    } else {
         response = "-ERR unknown command\r\n";
     }
 
