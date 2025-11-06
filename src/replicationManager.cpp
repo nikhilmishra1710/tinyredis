@@ -62,7 +62,7 @@ bool ReplicationManager::readFromMaster() {
             return false; // not a fatal error, just no data this cycle
         } else if (errno == EINTR) {
             // Interrupted by signal
-            return true;
+            return false;
         } else {
             LOG_ERROR("recv() failed: errno=", errno, " (", errno, ")");
             return false;
