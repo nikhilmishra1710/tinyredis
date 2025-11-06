@@ -1,5 +1,5 @@
-#include "include/replicationManager.hpp"
 #include "include/logger_macro.hpp"
+#include "include/replicationManager.hpp"
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <netinet/in.h>
@@ -51,23 +51,8 @@ bool ReplicationManager::sendCommand(const std::string& cmd) {
 bool ReplicationManager::readFromMaster() {
     char buf[5136];
     ssize_t n = recv(master.fd, buf, sizeof(buf) - 1, 0);
-    if (n == 0) {
-        // Peer has performed an orderly shutdown
-        LOG_WARN("Master closed the connection (recv returned 0)");
+    if (n <= 0)
         return false;
-    }
-    if (n < 0) {
-        if (errno == EAGAIN || errno == EWOULDBLOCK) {
-            // No data available on non-blocking socket
-            return false; // not a fatal error, just no data this cycle
-        } else if (errno == EINTR) {
-            // Interrupted by signal
-            return false;
-        } else {
-            LOG_ERROR("recv() failed: errno=", errno, " (", errno, ")");
-            return false;
-        }
-    }
     buf[n] = '\0';
     master.recv_buffer.append(buf);
     LOG_INFO("[Slave] buffer: ", master.recv_buffer);
@@ -134,8 +119,7 @@ void ReplicationManager::advanceHandshake(const std::string& reply) {
 void ReplicationManager::handleMasterIO() {
     if (master.fd < 0)
         return;
-    while (readFromMaster())
-        ;
+    while(readFromMaster());
 }
 
 void ReplicationManager::closeConnection() {
