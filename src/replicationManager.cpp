@@ -59,7 +59,7 @@ bool ReplicationManager::readFromMaster() {
     if (n < 0) {
         if (errno == EAGAIN || errno == EWOULDBLOCK) {
             // No data available on non-blocking socket
-            return true; // not a fatal error, just no data this cycle
+            return false; // not a fatal error, just no data this cycle
         } else if (errno == EINTR) {
             // Interrupted by signal
             return true;
