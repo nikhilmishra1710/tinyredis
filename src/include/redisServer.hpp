@@ -69,6 +69,7 @@ class RedisServer {
 
     std::map<int, SlaveState> slave_fds;
     std::unordered_map<int, ClientState> client_state;
+    std::unordered_map<int, bool> client_auth;
     std::unordered_map<std::string, std::deque<int>> blocked_clients;
 
     void setup_server_socket();
