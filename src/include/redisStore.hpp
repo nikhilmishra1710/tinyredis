@@ -49,6 +49,9 @@ class RedisStore {
     std::vector<std::pair<double, double>> geopos(const std::string& key,
                                                   const std::vector<std::string>& member);
     double geodist(const std::string& key, const std::string& place1, const std::string& place2);
+    std::vector<std::string> geosearch(const std::string& key, double longitude, double latitude,
+                                       double radius_m);
+
     std::pair<uint64_t, uint64_t> parse_xread_id(const std::string& key, const std::string& id);
     std::pair<uint64_t, uint64_t> get_max_xread_id(const std::string& key);
 

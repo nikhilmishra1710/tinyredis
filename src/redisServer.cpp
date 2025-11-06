@@ -742,20 +742,23 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
         if (request_array.size() != 5) {
             response = RESPParser::error_string("Wrong number of arguments for command");
         } else {
-            int val = redisStore.geoadd(request_array[1], std::stod(request_array[2]), std::stod(request_array[3]), request_array[4]);
+            int val = redisStore.geoadd(request_array[1], std::stod(request_array[2]),
+                                        std::stod(request_array[3]), request_array[4]);
             if (val >= 0) {
                 response = RESPParser::number(val);
             } else if (val == -1) {
                 response = RESPParser::error_string("Some error occured in GEOADD");
             } else {
-                response = RESPParser::error_string("ERR invalid longitude,latitude pair "+request_array[2]+","+request_array[3]);
+                response = RESPParser::error_string("ERR invalid longitude,latitude pair " +
+                                                    request_array[2] + "," + request_array[3]);
             }
         }
     } else if (request_array[0] == "GEOPOS") {
         if (request_array.size() < 3) {
             response = RESPParser::error_string("Wrong number of arguments for command");
         } else {
-            std::vector<std::pair<double, double>> coords = redisStore.geopos(request_array[1], std::vector(request_array.begin()+2, request_array.end()));
+            std::vector<std::pair<double, double>> coords = redisStore.geopos(
+                request_array[1], std::vector(request_array.begin() + 2, request_array.end()));
             response = RESPParser::geopos(coords);
         }
     } else if (request_array[0] == "GEODIST") {
@@ -765,8 +768,25 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
             double dist = redisStore.geodist(request_array[1], request_array[2], request_array[3]);
             response = RESPParser::bulk_string(std::to_string(dist));
         }
-    }
-    else {
+    } else if (request_array[0] == "GEOSEARCH") {
+        if (request_array.size() != 8) {
+            response = RESPParser::error_string("Wrong number of arguments for command");
+        } else {
+            std::string unit = request_array[7];
+            double factor = 1;
+            if (unit == "km") {
+                factor = 1000;
+            } else if (unit == "mi") {
+                factor = 1609.34;
+            } else if (unit == "ft") {
+                factor = 0.3048;
+            }
+            std::vector<std::string> places = redisStore.geosearch(
+                request_array[1], std::stod(request_array[3]), std::stod(request_array[4]),
+                std::stod(request_array[6]) * factor);
+            response = RESPParser::array(places);
+        }
+    } else {
         response = "-ERR unknown command\r\n";
     }
 

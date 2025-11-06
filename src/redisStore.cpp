@@ -556,6 +556,29 @@ double RedisStore::geodist(const std::string& key, const std::string& place1, co
     return distance;
 }
 
+std::vector<std::string> RedisStore::geosearch(const std::string& key, double longitude, double latitude, double radius_m) {
+    std::vector<std::string> response;
+
+    std::shared_ptr<SortedSetValue> entry = std::dynamic_pointer_cast<SortedSetValue>(store[key]);
+    if(!entry) return response;
+
+    std::vector<std::string> places;
+    for(const auto &[place, score]: entry->members_score) {
+        places.push_back(place);
+    }
+
+    std::vector<std::pair<double, double>> coords = geopos(key, places);
+
+    for(int i=0; i<coords.size(); i++) {
+        auto distance = GeoHelper::HaversineDistance(coords[i], {longitude, latitude});
+        if (distance <= radius_m ) {
+            response.push_back(places[i]);
+        }
+    }
+
+    return response;
+}
+
 std::pair<uint64_t, uint64_t> RedisStore::get_max_xread_id(const std::string& key) {
     if (store.find(key) == store.end())
         return {0, 0};
