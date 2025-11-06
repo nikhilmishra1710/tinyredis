@@ -60,7 +60,7 @@ GeoHelper::convert_grid_numbers_to_coordinates(uint32_t grid_latitude_number,
     double latitude = (grid_latitude_min + grid_latitude_max) / 2;
     double longitude = (grid_longitude_min + grid_longitude_max) / 2;
 
-    return {latitude, longitude};
+    return {longitude, latitude};
 }
 
 std::pair<double, double> GeoHelper::decode(uint64_t geo_code) {
