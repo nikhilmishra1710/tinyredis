@@ -20,7 +20,14 @@ enum class ServerRole { MASTER, SLAVE };
 const std::unordered_map<ServerRole, std::string> role_map = {{ServerRole::MASTER, "master"},
                                                               {ServerRole::SLAVE, "slave"}};
 
+const std::unordered_map<std::string, uint32_t> flag_value = {{"nopass", 1}};
+
 enum BlockType { WAIT, BLPOP, XREAD, NONE };
+
+struct AuthDetails {
+    uint32_t flags;
+    std::string hashed_password;
+};
 
 struct ClientState {
     int client_fd;
@@ -57,9 +64,7 @@ class RedisServer {
     std::string master_repl_id;
     std::pair<std::string, int> master_port;
     int master_repl_offset;
-    std::string user;
-    std::vector<std::string> flags;
-    std::string passwords;
+    std::string default_user;
     int server_fd;
 
     RedisStore& redisStore;
@@ -69,7 +74,8 @@ class RedisServer {
 
     std::map<int, SlaveState> slave_fds;
     std::unordered_map<int, ClientState> client_state;
-    std::unordered_map<int, bool> client_auth;
+    std::unordered_map<int, std::string> client_auth;
+    std::unordered_map<std::string, AuthDetails> user_auth_details;
     std::unordered_map<std::string, std::deque<int>> blocked_clients;
 
     void setup_server_socket();

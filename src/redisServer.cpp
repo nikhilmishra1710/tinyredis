@@ -34,7 +34,10 @@ RedisServer::RedisServer(int port_, RedisStore& store_, ReplicationManager& repl
       role(ServerRole::MASTER) {
     master_repl_id = "8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb";
     master_repl_offset = 0;
-    user = "default";
+    default_user = "default";
+    uint32_t flag = flag_value.at("nopass");
+    AuthDetails details = {flag, ""};
+    user_auth_details[default_user] = details;
 };
 
 void RedisServer::start() {
@@ -127,6 +130,12 @@ void RedisServer::start() {
                 client_fds.push_back(client_fd);
                 max_fd = std::max(max_fd, client_fd);
                 LOG_INFO("New client connected: FD=", client_fd);
+                AuthDetails details = user_auth_details[default_user];
+                if (details.flags & flag_value.at("nopass")) {
+                    client_auth[client_fd] = default_user;
+                } else {
+                    client_auth[client_fd] = "";
+                }
             }
         }
 
@@ -792,9 +801,47 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
             response = RESPParser::error_string("Wrong number of arguments for command");
         } else {
             if (request_array[1] == "GETUSER") {
-                response = "*4\r\n$5\r\nflags\r\n*1\r\n$6\r\nnopass\r\n$9\r\npasswords\r\n*0\r\n";
+                response = "*4\r\n$5\r\nflags\r\n";
+                if (user_auth_details[default_user].flags & flag_value.at("nopass"))
+                    response += "*1\r\n$6\r\nnopass\r\n";
+                else
+                    response += "*0\r\n";
+                response += "$9\r\npasswords\r\n";
+                if (user_auth_details[default_user].hashed_password.empty())
+                    response = "*0\r\n";
+                else
+                    response = "*1\r\n" + RESPParser::bulk_string(
+                                              user_auth_details[default_user].hashed_password);
+
+            } else if (request_array[1] == "SETUSER") {
+                const std::string& user = request_array[2];
+                const std::string& password = request_array[3];
+                AuthDetails details = user_auth_details[user];
+                details.flags &= ~flag_value.at("nopass");
+                details.hashed_password = sha256(password.substr(1));
+                user_auth_details[user] = details;
+                LOG_INFO("User: ", user, " hashed_password: ", details.hashed_password);
             } else {
-                response = RESPParser::bulk_string(user);
+                if (client_auth[client_fd].empty()) {
+                    response = RESPParser::error_string("NOAUTH Authentication required.");
+                } else {
+                    response = RESPParser::bulk_string(client_auth[client_fd]);
+                }
+            }
+        }
+    } else if (request_array[0] == "AUTH") {
+        if (request_array.size() != 3) {
+            response = RESPParser::error_string("Wrong number of arguments for command");
+        } else {
+            const std::string& user = request_array[2];
+            const std::string& password = request_array[3];
+            AuthDetails details = user_auth_details[user];
+            if (details.hashed_password == sha256(password)) {
+                client_auth[client_fd] = user;
+                response = RESPParser::simple_string("OK");
+            } else {
+                response = RESPParser::error_string(
+                    "WRONGPASS invalid username-password pair or user is disabled.");
             }
         }
     } else {
