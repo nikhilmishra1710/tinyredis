@@ -1050,3 +1050,5 @@ vcpkg_installed
 
 redis
 client
+
+vcpkg/

@@ -2,6 +2,7 @@
   "dependencies": [
     "asio",
     "pthreads",
-    "openssl"
+    "openssl",
+    "gtest"
   ]
 }

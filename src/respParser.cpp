@@ -102,7 +102,7 @@ std::string RESPParser::subscribe(std::tuple<std::string, std::string, int> elem
 int RESPParser::parse_number(const std::string& input, size_t& pos) {
     size_t end = input.find(CRLF, pos);
     if (end == std::string::npos)
-        throw std::runtime_error("Malformed number");
+        throw std::runtime_error("Incomplete RESP: missing CRLF");
     int num = std::stoi(input.substr(pos, end - pos));
     pos = end + 2;
     return num;
@@ -110,7 +110,81 @@ int RESPParser::parse_number(const std::string& input, size_t& pos) {
 
 std::vector<std::string> RESPParser::parse_resp(const std::string& input) {
     size_t pos = 0;
-    return parse_array_internal(input, pos);
+    return parse_value(input, pos);
+}
+
+std::vector<std::string> RESPParser::parse_value(const std::string& input, size_t& pos) {
+    if (pos >= input.size())
+        return {};
+    
+    char type = input[pos];
+    switch (type) {
+        case '+': // Simple string
+            return {parse_simple_string(input, pos)};
+        case '-': // Error
+            return {parse_simple_string(input, pos)};
+        case ':': // Integer
+            return {parse_integer(input, pos)};
+        case '$': // Bulk string
+            return {parse_bulk_string(input, pos)};
+        case '*': // Array
+            return parse_array_internal(input, pos);
+        default:
+            throw std::runtime_error("Unknown RESP type: " + std::string(1, type));
+    }
+}
+
+std::string RESPParser::parse_simple_string(const std::string& input, size_t& pos) {
+    if (input[pos] != '+' && input[pos] != '-')
+        throw std::runtime_error("Expected + or - for simple string/error");
+    ++pos;
+    size_t end = input.find(CRLF, pos);
+    if (end == std::string::npos)
+        throw std::runtime_error("Incomplete RESP: simple string missing CRLF");
+    std::string result = input.substr(pos, end - pos);
+    pos = end + 2;
+    return result;
+}
+
+std::string RESPParser::parse_integer(const std::string& input, size_t& pos) {
+    if (input[pos] != ':')
+        throw std::runtime_error("Expected : for integer");
+    ++pos;
+    size_t end = input.find(CRLF, pos);
+    if (end == std::string::npos)
+        throw std::runtime_error("Malformed integer");
+    std::string result = input.substr(pos, end - pos);
+    
+    // Validate that result is a valid integer
+    if (result.empty()) {
+        throw std::runtime_error("Empty integer");
+    }
+    // Check for valid integer format (optional leading -/+ followed by digits)
+    bool valid = true;
+    size_t start = 0;
+    if (result[0] == '-' || result[0] == '+') {
+        start = 1;
+        if (result.size() == 1) valid = false;
+    }
+    for (size_t i = start; i < result.size(); ++i) {
+        if (!std::isdigit(result[i])) {
+            valid = false;
+            break;
+        }
+    }
+    if (!valid) {
+        throw std::runtime_error("Invalid integer format: " + result);
+    }
+    
+    // Check for overflow by attempting to parse
+    try {
+        std::stoll(result);
+    } catch (const std::out_of_range&) {
+        throw std::runtime_error("Integer overflow: " + result);
+    }
+    
+    pos = end + 2;
+    return result;
 }
 
 std::vector<std::vector<std::string>> RESPParser::parse_multi_resp(const std::string& resp) {
@@ -131,7 +205,16 @@ std::string RESPParser::parse_bulk_string(const std::string& input, size_t& pos)
     }
     ++pos;
     int len = parse_number(input, pos);
+    if (len == -1) {
+        return ""; // Null bulk string
+    }
+    if (pos + len + 2 > input.size()) {
+        throw std::runtime_error("Incomplete RESP: bulk string content truncated");
+    }
     std::string s = input.substr(pos, len);
+    if (pos + len >= input.size() || input.substr(pos + len, 2) != CRLF) {
+        throw std::runtime_error("Incomplete RESP: bulk string missing CRLF");
+    }
     pos += len + 2;
     return s;
 }
@@ -141,9 +224,18 @@ std::vector<std::string> RESPParser::parse_array_internal(const std::string& inp
         throw std::runtime_error("Expected * for array");
     ++pos;
     int array_size = parse_number(input, pos);
+    if (array_size == -1) {
+        return {}; // Null array
+    }
+    if (array_size == 0) {
+        return {}; // Empty array
+    }
     std::vector<std::string> result;
     for (int i = 0; i < array_size; ++i) {
-        result.push_back(parse_bulk_string(input, pos));
+        auto parsed = parse_value(input, pos);
+        if (!parsed.empty()) {
+            result.insert(result.end(), parsed.begin(), parsed.end());
+        }
     }
     return result;
 }

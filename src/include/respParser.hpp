@@ -35,6 +35,9 @@ class RESPParser {
   private:
     static int parse_number(const std::string& input, size_t& pos);
     static std::vector<std::string> parse_array_internal(const std::string& input, size_t& pos);
+    static std::vector<std::string> parse_value(const std::string& input, size_t& pos);
+    static std::string parse_simple_string(const std::string& input, size_t& pos);
+    static std::string parse_integer(const std::string& input, size_t& pos);
 
     static std::string decode_simple_string(const std::string& response, size_t& idx);
 };

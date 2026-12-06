@@ -4,6 +4,10 @@
 #include <fstream>
 #include <string>
 #include <vector>
+#include <iostream>
+
+// Simple debug logging for test harness
+#define TEST_LOG_DEBUG(...) do { std::cerr << "[TEST DEBUG] " << __VA_ARGS__ << std::endl; } while(0)
 
 RedisPersistence::RedisPersistence(const std::string& dir_, const std::string& dbFileName_)
     : dir(dir_), dbFileName(dbFileName_) {
@@ -19,10 +23,14 @@ std::string RedisPersistence::getDbFileName() {
 
 std::vector<std::tuple<std::string, std::string, int>> RedisPersistence::loadDataset() {
     std::vector<std::tuple<std::string, std::string, int>> state;
-    std::ifstream rdbFile(dir + "/" + dbFileName, std::ios::binary);
+    std::string fullPath = dir + "/" + dbFileName;
+    TEST_LOG_DEBUG("Loading RDB from: " + fullPath);
+    std::ifstream rdbFile(fullPath, std::ios::binary);
     if (!rdbFile.is_open()) {
+        TEST_LOG_DEBUG("RDB file not found or cannot be opened: " + fullPath);
         return state;
     }
+    TEST_LOG_DEBUG("RDB file opened successfully");
 
     char header[5];
     rdbFile.read(header, 5);
