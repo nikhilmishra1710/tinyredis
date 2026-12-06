@@ -50,26 +50,40 @@ void RedisServer::start() {
         repl.connectToMaster(master_port.first, master_port.second);
         repl.setCommandCallback([this](std::string& rawCmd) {
             LOG_DEBUG("[Replication] Command from master: ", rawCmd);
+            if (rawCmd.empty())
+                return;
             if (rawCmd[0] == '+') {
-                size_t pos = rawCmd.find("\r\n") + 2;
-                rawCmd = rawCmd.substr(pos);
-            }
-            if (rawCmd[0] == '$') {
-                size_t pos = 0;
-                std::string temp = RESPParser::parse_bulk_string(rawCmd, pos);
-                LOG_INFO("$ temp string: ", std::to_string(temp.size()), " : ", temp);
-                pos = temp.size();
-                if (pos < rawCmd.size()) {
-                    rawCmd = rawCmd.substr(pos);
-                    LOG_INFO("new rawCmd: ", rawCmd.size(), " : ", rawCmd);
-                } else {
-                    LOG_WARN("parse_bulk_string consumed entire rawCmd or pos out of bounds: pos=",
-                             pos, " size=", rawCmd.size());
+                size_t pos = rawCmd.find("\r\n");
+                if (pos == std::string::npos) {
                     rawCmd.clear();
                     return;
                 }
+                rawCmd = rawCmd.substr(pos + 2);
             }
-            if (rawCmd[0] == '*') {
+            if (!rawCmd.empty() && rawCmd[0] == '$') {
+                // RDB transfer: $<len>\r\n<len bytes> (no trailing CRLF)
+                size_t crlf = rawCmd.find("\r\n");
+                if (crlf == std::string::npos) {
+                    rawCmd.clear();
+                    return;
+                }
+                size_t rdb_len = 0;
+                try {
+                    rdb_len = std::stoul(rawCmd.substr(1, crlf - 1));
+                } catch (...) {
+                    rawCmd.clear();
+                    return;
+                }
+                size_t total = crlf + 2 + rdb_len;
+                LOG_INFO("Received RDB snapshot of ", std::to_string(rdb_len), " bytes");
+                if (total >= rawCmd.size()) {
+                    rawCmd.clear();
+                    return;
+                }
+                rawCmd = rawCmd.substr(total);
+                LOG_INFO("new rawCmd: ", rawCmd.size(), " : ", rawCmd);
+            }
+            if (!rawCmd.empty() && rawCmd[0] == '*') {
 
                 try {
                     std::vector<std::vector<std::string>> request_arrays =
@@ -226,13 +240,42 @@ bool RedisServer::handle_client(int client_fd) {
     if (bytes <= 0)
         return false; // disconnected
 
-    buffer[bytes] = '\0';
-    std::string request(buffer);
+    client_state[client_fd].recv_buffer.append(buffer, bytes);
 
+    // Process every complete RESP frame; keep any partial frame buffered for
+    // the next read so commands split across recv() calls are not lost.
+    while (true) {
+        std::string& pending = client_state[client_fd].recv_buffer;
+        size_t frame_len = 0;
+        try {
+            frame_len = RESPParser::complete_frame_length(pending);
+        } catch (...) {
+            frame_len = 0;
+        }
+        if (frame_len == 0)
+            break;
+
+        std::string request = pending.substr(0, frame_len);
+        pending.erase(0, frame_len);
+        process_client_command(client_fd, request);
+    }
+
+    return true;
+}
+
+void RedisServer::process_client_command(int client_fd, const std::string& request) {
     LOG_INFO("Received from FD=", client_fd, ": ", request);
 
     std::string response;
-    std::vector<std::string> request_array = RESPParser::parse_resp(request);
+    std::vector<std::string> request_array;
+    try {
+        request_array = RESPParser::parse_resp(request);
+    } catch (const std::exception& e) {
+        LOG_ERROR("Failed to parse request from FD=", client_fd, ": ", e.what());
+        return;
+    }
+    if (request_array.empty())
+        return;
 
     if (is_write_command(request_array[0]) && slave_fds.size() > 0) {
         for (const auto [fd, state] : slave_fds) {
@@ -247,14 +290,14 @@ bool RedisServer::handle_client(int client_fd) {
             state.commands.push_back(request_array);
             response = RESPParser::simple_string("QUEUED");
             send(client_fd, response.c_str(), response.size(), 0);
-            return true;
+            return;
         }
     }
 
     if (state.is_subscribed) {
         response = execute_command_sub_mode(client_fd, request_array);
         send(client_fd, response.c_str(), response.size(), 0);
-        return true;
+        return;
     }
 
     if (request_array[0] == "info" || request_array[0] == "INFO") {
@@ -264,12 +307,12 @@ bool RedisServer::handle_client(int client_fd) {
         response = RESPParser::bulk_string(temp);
     } else if (request_array[0] == "REPLCONF") {
         if (request_array[1] == "GETACK" || request_array[1] == "getack") {
-            response = RESPParser::array({"REPLCONF", "ACK ", std::to_string(master_repl_offset)});
+            response = RESPParser::array({"REPLCONF", "ACK", std::to_string(master_repl_offset)});
         } else if (request_array[1] == "ACK") {
             LOG_INFO("Got REPLCONF ACK <value>", std::stoi(request_array[2]));
             slave_fds[client_fd].repl_offset = std::stoi(request_array[2]);
             LOG_INFO("repl_offset: ", std::stoi(request_array[2]));
-            return true;
+            return;
         } else {
             response = RESPParser::simple_string("OK");
         }
@@ -295,8 +338,6 @@ bool RedisServer::handle_client(int client_fd) {
         master_repl_offset += request.size();
 
     send(client_fd, response.c_str(), response.size(), 0);
-
-    return true;
 }
 
 std::string RedisServer::execute_command(int client_fd, std::vector<std::string> request_array) {
@@ -450,6 +491,12 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
                 break;
             case 2:
                 response = RESPParser::simple_string("stream");
+                break;
+            case 3:
+                response = RESPParser::simple_string("list");
+                break;
+            case 4:
+                response = RESPParser::simple_string("zset");
                 break;
             default:
                 response = RESPParser::simple_string("none");

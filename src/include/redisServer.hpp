@@ -42,6 +42,7 @@ struct ClientState {
     int wait_target_offset = 0;
 
     bool is_subscribed = false;
+    std::string recv_buffer;
 };
 
 struct SlaveState {
@@ -83,6 +84,7 @@ class RedisServer {
 
     // Returns true if client still connected, false if disconnected
     bool handle_client(int client_fd);
+    void process_client_command(int client_fd, const std::string& request);
     std::string execute_command(int client_fd, std::vector<std::string> request_array);
     std::string execute_command_sub_mode(int client_fd, std::vector<std::string> request_array);
 

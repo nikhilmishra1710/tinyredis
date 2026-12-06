@@ -219,6 +219,74 @@ std::string RESPParser::parse_bulk_string(const std::string& input, size_t& pos)
     return s;
 }
 
+size_t RESPParser::complete_frame_length(const std::string& input) {
+    size_t end = 0;
+    if (!try_frame_length(input, 0, end, false))
+        return 0;
+    return end;
+}
+
+bool RESPParser::try_frame_length(const std::string& input, size_t pos, size_t& end,
+                                  bool in_array) {
+    if (pos >= input.size())
+        return false;
+    char type = input[pos];
+    size_t line_end = input.find(CRLF, pos);
+    if (line_end == std::string::npos)
+        return false;
+    try {
+        switch (type) {
+        case '+':
+        case '-':
+        case ':':
+            end = line_end + 2;
+            return true;
+        case '$': {
+            long len = std::stol(input.substr(pos + 1, line_end - pos - 1));
+            if (len < 0) {
+                end = line_end + 2;
+                return true;
+            }
+            size_t data_start = line_end + 2;
+            if (data_start + len > input.size())
+                return false;
+            if (in_array) {
+                // Command argument: payload is followed by CRLF.
+                if (data_start + len + 2 > input.size())
+                    return false;
+                if (input.compare(data_start + len, 2, CRLF) != 0)
+                    return false;
+                end = data_start + len + 2;
+            } else {
+                // Top-level bulk string is the RDB transfer: no trailing CRLF.
+                end = data_start + len;
+            }
+            return true;
+        }
+        case '*': {
+            long count = std::stol(input.substr(pos + 1, line_end - pos - 1));
+            if (count <= 0) {
+                end = line_end + 2;
+                return true;
+            }
+            size_t p = line_end + 2;
+            for (long i = 0; i < count; ++i) {
+                size_t frame_end = 0;
+                if (!try_frame_length(input, p, frame_end, true))
+                    return false;
+                p = frame_end;
+            }
+            end = p;
+            return true;
+        }
+        default:
+            return false;
+        }
+    } catch (...) {
+        return false;
+    }
+}
+
 std::vector<std::string> RESPParser::parse_array_internal(const std::string& input, size_t& pos) {
     if (input[pos] != '*')
         throw std::runtime_error("Expected * for array");

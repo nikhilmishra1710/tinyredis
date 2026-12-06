@@ -1,5 +1,6 @@
 #include "include/logger_macro.hpp"
 #include "include/replicationManager.hpp"
+#include "include/respParser.hpp"
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <netinet/in.h>
@@ -53,15 +54,22 @@ bool ReplicationManager::readFromMaster() {
     ssize_t n = recv(master.fd, buf, sizeof(buf) - 1, 0);
     if (n <= 0)
         return false;
-    buf[n] = '\0';
-    master.recv_buffer.append(buf);
-    LOG_INFO("[Slave] buffer: ", master.recv_buffer);
-    if (master.state < ReplState::CONNECTED)
-        advanceHandshake(master.recv_buffer);
-    if (onCommand)
-        onCommand(master.recv_buffer);
+    master.recv_buffer.append(buf, n);
 
-    master.recv_buffer.clear();
+    // Process every complete RESP frame; keep any partial frame for the next read
+    // so messages split across recv() calls are not lost.
+    while (true) {
+        size_t frame_len = RESPParser::complete_frame_length(master.recv_buffer);
+        if (frame_len == 0)
+            break;
+        std::string frame = master.recv_buffer.substr(0, frame_len);
+        master.recv_buffer.erase(0, frame_len);
+
+        if (master.state < ReplState::CONNECTED)
+            advanceHandshake(frame);
+        if (onCommand)
+            onCommand(frame);
+    }
     return true;
 }
 

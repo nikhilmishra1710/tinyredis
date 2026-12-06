@@ -20,6 +20,66 @@
 // Simple debug logging for test harness
 #define TEST_LOG_DEBUG(...) do { std::cerr << "[TEST DEBUG] " << __VA_ARGS__ << std::endl; } while(0)
 
+// Quote an argument for safe inclusion in a `sh -c` command line. Without this,
+// multi-word arguments (e.g. --replicaof "127.0.0.1 6379") are split by the
+// shell into separate argv entries, silently truncating the value.
+inline std::string shell_quote(const std::string& s) {
+    std::string out = "'";
+    for (char c : s) {
+        if (c == '\'') {
+            out += "'\\''";
+        } else {
+            out += c;
+        }
+    }
+    out += "'";
+    return out;
+}
+
+// --- Cleanup-on-signal support --------------------------------------------
+// Child servers are placed in their own session via setsid(), so they survive
+// the test runner's process group. A Ctrl-C (SIGINT) to the runner therefore
+// leaves them orphaned, squatting their ports and breaking subsequent runs.
+// Track every spawned pid in a fixed, async-signal-safe registry and reap them
+// if the runner is interrupted before the normal destructors can run.
+inline constexpr int MAX_TRACKED_SERVERS = 128;
+inline volatile sig_atomic_t g_tracked_pids[MAX_TRACKED_SERVERS];
+inline volatile sig_atomic_t g_tracked_count = 0;
+
+inline void redis_test_cleanup_handler(int signo) {
+    for (int i = 0; i < g_tracked_count && i < MAX_TRACKED_SERVERS; ++i) {
+        pid_t pid = g_tracked_pids[i];
+        if (pid > 0) kill(-pid, SIGKILL);
+    }
+    _exit(128 + signo);
+}
+
+inline void install_cleanup_handler() {
+    static bool installed = false;
+    if (installed) return;
+    installed = true;
+    struct sigaction sa{};
+    sa.sa_handler = redis_test_cleanup_handler;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = 0;
+    sigaction(SIGINT, &sa, nullptr);
+    sigaction(SIGTERM, &sa, nullptr);
+}
+
+inline void track_pid(pid_t pid) {
+    int idx = g_tracked_count;
+    if (idx >= 0 && idx < MAX_TRACKED_SERVERS) {
+        g_tracked_pids[idx] = pid;
+        g_tracked_count = idx + 1;
+    }
+}
+
+inline void untrack_pid(pid_t pid) {
+    for (int i = 0; i < g_tracked_count && i < MAX_TRACKED_SERVERS; ++i) {
+        if (g_tracked_pids[i] == pid) g_tracked_pids[i] = -1;
+    }
+}
+
 class RedisServerProcess {
     pid_t pid_ = -1;
     int port_ = 0;
@@ -37,13 +97,14 @@ public:
         }
         base_dir_ = dir;
 
-        // Build command
+        // Build command. Defaults come first so caller-supplied args (which the
+        // server parses left-to-right, last-wins) can override them.
         std::string cmd = "./build/redis";
+        cmd += " --dir " + shell_quote(base_dir_);
+        cmd += " --dbfilename 'test.rdb'";
         for (const auto& arg : args) {
-            cmd += " " + arg;
+            cmd += " " + shell_quote(arg);
         }
-        cmd += " --dir " + base_dir_;
-        cmd += " --dbfilename test.rdb";
 
         // Start server in background
         pid_ = fork();
@@ -55,6 +116,8 @@ public:
         } else if (pid_ < 0) {
             throw std::runtime_error("Failed to fork server process");
         }
+        install_cleanup_handler();
+        track_pid(pid_);
 
         // Wait for server to start and find its port
         // We'll use a fixed port for now and find it via getsockname
@@ -62,7 +125,7 @@ public:
         // For simplicity, use a fixed port range and try to connect
         port_ = find_server_port();
         if (port_ == 0) {
-            kill(pid_, SIGTERM);
+            kill(-pid_, SIGTERM);
             waitpid(pid_, nullptr, 0);
             throw std::runtime_error("Server failed to start");
         }
@@ -70,8 +133,9 @@ public:
 
     ~RedisServerProcess() {
         if (pid_ > 0) {
-            kill(pid_, SIGTERM);
+            kill(-pid_, SIGTERM);
             waitpid(pid_, nullptr, 0);
+            untrack_pid(pid_);
         }
         // Clean up temp directory
         std::string cleanup_cmd = "rm -rf " + base_dir_;
@@ -148,13 +212,15 @@ public:
         base_dir_ = dir;
 
         std::string cmd = "./build/redis --port " + std::to_string(port);
-        for (const auto& arg : args) {
-            cmd += " " + arg;
-        }
-        // Use unique dbfilename per test to avoid state persistence
+        // Use unique dbfilename per test to avoid state persistence. Defaults
+        // come first so caller-supplied --dir/--dbfilename (e.g. fixture-based
+        // persistence tests) override them.
         std::string db_filename = "test_" + std::to_string(port) + ".rdb";
-        cmd += " --dir " + base_dir_;
-        cmd += " --dbfilename " + db_filename;
+        cmd += " --dir " + shell_quote(base_dir_);
+        cmd += " --dbfilename " + shell_quote(db_filename);
+        for (const auto& arg : args) {
+            cmd += " " + shell_quote(arg);
+        }
 
         pid_ = fork();
         if (pid_ == 0) {
@@ -164,9 +230,20 @@ public:
         } else if (pid_ < 0) {
             throw std::runtime_error("Failed to fork");
         }
+        install_cleanup_handler();
+        track_pid(pid_);
 
-        // Wait for server to be ready
-        wait_for_ready();
+        // Wait for server to be ready. If this throws, the object is not fully
+        // constructed and ~RedisServerFixedPort will not run, so reap the child
+        // here to avoid leaking it (and its port) on failure.
+        try {
+            wait_for_ready();
+        } catch (...) {
+            kill(-pid_, SIGKILL);
+            waitpid(pid_, nullptr, 0);
+            untrack_pid(pid_);
+            throw;
+        }
         // Give server a moment to fully initialize
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         TEST_LOG_DEBUG("Test server started on port " + std::to_string(port_) + " with pid " + std::to_string(pid_));
@@ -175,20 +252,18 @@ public:
 
     ~RedisServerFixedPort() {
         if (pid_ > 0) {
-            // Send SIGTERM first for graceful shutdown
-            kill(pid_, SIGTERM);
+            // Send SIGTERM first for graceful shutdown (whole process group:
+            // the forked `sh` wrapper and the redis grandchild it spawns)
+            kill(-pid_, SIGTERM);
             // Wait a bit for graceful shutdown
             std::this_thread::sleep_for(std::chrono::milliseconds(200));
-            // Check if process is still alive
-            int status;
-            pid_t result = waitpid(pid_, &status, WNOHANG);
-            if (result == 0) {
-                // Process still alive, force kill
-                kill(pid_, SIGKILL);
-                waitpid(pid_, nullptr, 0);
-            }
+            // Force kill the whole group unconditionally: the `sh` wrapper may
+            // already be reaped while the redis grandchild still lingers.
+            kill(-pid_, SIGKILL);
+            waitpid(pid_, nullptr, 0);
             // Give OS time to clean up socket (avoid TIME_WAIT issues)
             std::this_thread::sleep_for(std::chrono::milliseconds(200));
+            untrack_pid(pid_);
         }
         std::string cleanup_cmd = "rm -rf " + base_dir_;
         system(cleanup_cmd.c_str());
@@ -337,22 +412,27 @@ private:
 
     bool try_parse_response(std::string& response) {
         if (response.empty()) return false;
-
-        char type = response[0];
         size_t pos = 0;
+        return parse_value(response, pos);
+    }
 
+    // Parse a single RESP value starting at *pos*, advancing *pos* past it.
+    // The cursor is shared across array elements so parsing never restarts
+    // from the beginning of the buffer (which would recurse forever).
+    bool parse_value(const std::string& s, size_t& pos) {
+        if (pos >= s.size()) return false;
+        char type = s[pos];
         try {
             switch (type) {
                 case '+': // Simple string
-                    return parse_simple_string(response, pos);
                 case '-': // Error
-                    return parse_simple_string(response, pos);
+                    return parse_simple_string(s, pos);
                 case ':': // Integer
-                    return parse_integer(response, pos);
+                    return parse_integer(s, pos);
                 case '$': // Bulk string
-                    return parse_bulk_string(response, pos);
+                    return parse_bulk_string(s, pos);
                 case '*': // Array
-                    return parse_array(response, pos);
+                    return parse_array(s, pos);
                 default:
                     return false;
             }
@@ -403,8 +483,7 @@ private:
         
         pos = end + 2;
         for (long i = 0; i < count; ++i) {
-            size_t saved = pos;
-            if (!try_parse_response(const_cast<std::string&>(s))) return false;
+            if (!parse_value(s, pos)) return false;
         }
         return true;
     }

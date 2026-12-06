@@ -31,8 +31,14 @@ class RESPParser {
     
     static std::string parse_bulk_string(const std::string& input, size_t& pos);
 
+    // Returns the length of the first complete RESP frame at the start of input,
+    // or 0 if the input does not yet contain a complete frame.
+    static size_t complete_frame_length(const std::string& input);
+
     static std::string geopos(const std::vector<std::pair<double, double>>& elements);
   private:
+    static bool try_frame_length(const std::string& input, size_t pos, size_t& end,
+                                 bool in_array);
     static int parse_number(const std::string& input, size_t& pos);
     static std::vector<std::string> parse_array_internal(const std::string& input, size_t& pos);
     static std::vector<std::string> parse_value(const std::string& input, size_t& pos);

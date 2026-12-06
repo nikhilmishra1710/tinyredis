@@ -209,6 +209,10 @@ int RedisStore::type(const std::string& key) {
         return 1;
     if (val->type() == "stream")
         return 2;
+    if (val->type() == "list")
+        return 3;
+    if (val->type() == "zset")
+        return 4;
     return -1;
 }
 
@@ -683,7 +687,7 @@ void RedisStore::cleanup_expired_key() {
         std::shared_lock<std::shared_mutex> read_lock(store_lock);
         std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
         for (const auto& [key, expiry_time] : expiry) {
-            if (expiry_time > now)
+            if (expiry_time <= now)
                 to_remove.push_back(key);
         }
     }
