@@ -43,6 +43,8 @@ struct ClientState {
 
     bool is_subscribed = false;
     std::string recv_buffer;
+    // All (key, id) pairs a blocked XREAD client is waiting on.
+    std::vector<std::pair<std::string, std::pair<uint64_t, uint64_t>>> xread_keys;
 };
 
 struct SlaveState {

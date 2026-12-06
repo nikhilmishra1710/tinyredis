@@ -1,5 +1,9 @@
 #include "include/utils.hpp"
+#include <cerrno>
+#include <charconv>
+#include <cstdlib>
 #include <iomanip>
+#include <limits>
 #include <openssl/sha.h>
 #include <sstream>
 #include <stdexcept>
@@ -42,4 +46,45 @@ std::string sha256(const std::string& input) {
         oss << std::hex << std::setw(2) << std::setfill('0') << (int) hash[i];
     }
     return oss.str();
+}
+
+std::optional<int64_t> parse_int64(const std::string& input) {
+    if (input.empty())
+        return std::nullopt;
+    int64_t value = 0;
+    auto [ptr, ec] = std::from_chars(input.data(), input.data() + input.size(), value);
+    if (ec != std::errc() || ptr != input.data() + input.size())
+        return std::nullopt;
+    return value;
+}
+
+std::optional<int> parse_int32(const std::string& input) {
+    if (input.empty())
+        return std::nullopt;
+    int value = 0;
+    auto [ptr, ec] = std::from_chars(input.data(), input.data() + input.size(), value);
+    if (ec != std::errc() || ptr != input.data() + input.size())
+        return std::nullopt;
+    return value;
+}
+
+std::optional<uint64_t> parse_uint64(const std::string& input) {
+    if (input.empty())
+        return std::nullopt;
+    uint64_t value = 0;
+    auto [ptr, ec] = std::from_chars(input.data(), input.data() + input.size(), value);
+    if (ec != std::errc() || ptr != input.data() + input.size())
+        return std::nullopt;
+    return value;
+}
+
+std::optional<double> parse_double(const std::string& input) {
+    if (input.empty())
+        return std::nullopt;
+    errno = 0;
+    char* end = nullptr;
+    double value = std::strtod(input.c_str(), &end);
+    if (end != input.c_str() + input.size() || errno == ERANGE)
+        return std::nullopt;
+    return value;
 }
