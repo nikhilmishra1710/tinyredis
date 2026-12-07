@@ -79,7 +79,7 @@ TEST_F(ListsStreamsTest, BLPopTimeout) {
     // BLPOP on empty list with short timeout
     std::string resp = client_->send_array({"BLPOP", "empty_list", "1"});
     // Should return null after timeout
-    EXPECT_EQ(resp, "$-1\r\n");
+    EXPECT_EQ(resp, "*-1\r\n");
 }
 
 TEST_F(ListsStreamsTest, XAddAutoID) {
@@ -155,7 +155,7 @@ TEST_F(ListsStreamsTest, XReadLatest) {
     
     std::string resp = client_->send_array({"XREAD", "STREAMS", "mystream", "$"});
     // $ means latest, so should return empty (no new entries after latest)
-    EXPECT_TRUE(resp.find("*0") == 0 || resp.find("$-1") == 0);
+    EXPECT_TRUE(resp.find("*-1") == 0);
 }
 
 TEST_F(ListsStreamsTest, XReadBlock) {

@@ -29,7 +29,7 @@ TEST_F(BlockingTest, BLPopTimeout) {
     auto elapsed = std::chrono::steady_clock::now() - start;
     
     // Should return null after timeout
-    EXPECT_EQ(resp, "$-1\r\n");
+    EXPECT_EQ(resp, "*-1\r\n");
     
     // Should take approximately 1 second
     auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
@@ -78,7 +78,7 @@ TEST_F(BlockingTest, XReadBlockTimeout) {
     auto elapsed = std::chrono::steady_clock::now() - start;
     
     // Should return null array after timeout
-    EXPECT_TRUE(resp.find("*0") == 0 || resp.find("$-1") == 0);
+    EXPECT_TRUE(resp.find("*-1") == 0);
     
     auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
     EXPECT_GE(elapsed_ms, 900);

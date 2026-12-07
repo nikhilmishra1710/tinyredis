@@ -1052,3 +1052,5 @@ redis
 client
 
 vcpkg/
+# Do not commit folder - plans and scratch work
+do_not_commit/
