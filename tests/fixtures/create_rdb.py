@@ -30,10 +30,8 @@ def create_rdb_no_expiry(filename):
         f.write(b'0009')  # version 9 as 4 ASCII digits
         
         # Database selector: 0xFE + db_num (0) + hash table sizes
-        # NOTE: Parser has a bug - reads an extra byte after db_num, so we add a dummy byte
         f.write(struct.pack('B', 0xFE))
         f.write(struct.pack('B', 0))  # db 0
-        f.write(struct.pack('B', 0))  # dummy byte (parser reads extra byte after db_num)
         # hash table size: 2 entries, expiry size: 0
         f.write(struct.pack('B', 2))  # 6-bit length = 2
         f.write(struct.pack('B', 0))  # 6-bit length = 0
@@ -66,7 +64,6 @@ def create_rdb_expiry_seconds(filename):
         
         f.write(struct.pack('B', 0xFE))
         f.write(struct.pack('B', 0))
-        f.write(struct.pack('B', 0))  # dummy byte (parser reads extra byte after db_num)
         f.write(struct.pack('B', 2))
         f.write(struct.pack('B', 2))
         
@@ -99,7 +96,6 @@ def create_rdb_expiry_ms(filename):
         
         f.write(struct.pack('B', 0xFE))
         f.write(struct.pack('B', 0))
-        f.write(struct.pack('B', 0))  # dummy byte (parser reads extra byte after db_num)
         f.write(struct.pack('B', 1))
         f.write(struct.pack('B', 1))
         

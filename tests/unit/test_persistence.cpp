@@ -105,7 +105,6 @@ TEST(RedisPersistenceTest, ReadLength) {
         // DB 0
         f.write("\xFE", 1);
         f.write("\x00", 1);  // db 0
-        f.write("\x00", 1);  // dummy byte (parser reads extra byte after db_num)
         f.write("\x01", 1);  // 1 entry
         f.write("\x00", 1);  // 0 expiry
         // String type
@@ -141,7 +140,6 @@ TEST(RedisPersistenceTest, ReadLength14Bit) {
         f.write("\x00\x00\x00\x09", 4);
         f.write("\xFE", 1);
         f.write("\x00", 1);
-        f.write("\x00", 1);  // dummy byte (parser reads extra byte after db_num)
         f.write("\x01", 1);  // hash_size
         f.write("\x00", 1);  // exp_size
         // Key with 14-bit length (100 bytes)
@@ -174,8 +172,7 @@ TEST(RedisPersistenceTest, ReadLength32Bit) {
         f.write("REDIS", 5);
         f.write("\x00\x00\x00\x09", 4);
         f.write("\xFE", 1);
-        f.write("\x00", 1);
-        f.write("\x00", 1);  // dummy byte (parser reads extra byte after db_num)
+        f.write("\x00", 1);  // db 0
         f.write("\x01", 1);
         f.write("\x00", 1);
         f.write("\x00", 1);

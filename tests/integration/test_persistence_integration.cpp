@@ -103,9 +103,9 @@ TEST_F(PersistenceIntegrationTest, LoadRDBWithExpirySeconds) {
         f.write("\xFD", 1);
         f.write(reinterpret_cast<char*>(&expire_at), 4);
         f.write("\x00", 1);
-        f.write("\x0c", 1);
+        f.write("\x0a", 1);
         f.write("expire_key", 10);
-        f.write("\x0e", 1);
+        f.write("\x0c", 1);
         f.write("expire_value", 12);
         
         f.write("\xFF", 1);
@@ -146,8 +146,8 @@ TEST_F(PersistenceIntegrationTest, LoadRDBWithExpiryMilliseconds) {
         f.write(reinterpret_cast<char*>(&expire_at_ms), 8);
         f.write("\x00", 1);
         f.write("\x0c", 1);
-        f.write("expire_ms_key", 11);
-        f.write("\x0f", 1);
+        f.write("expire_ms_key", 12);
+        f.write("\x0d", 1);
         f.write("expire_ms_value", 13);
         
         f.write("\xFF", 1);
@@ -184,7 +184,7 @@ TEST_F(PersistenceIntegrationTest, ExpiredKeysNotLoaded) {
         f.write(reinterpret_cast<char*>(&expire_at), 4);
         f.write("\x00", 1);
         f.write("\x0b", 1);
-        f.write("expired_key", 9);
+        f.write("expired_key", 11);
         f.write("\x0c", 1);
         f.write("expired_value", 12);
         
@@ -219,9 +219,9 @@ TEST_F(PersistenceIntegrationTest, RDBWithMultipleDatabases) {
         f.write("\x01", 1);
         f.write("\x00", 1);
         f.write("\x00", 1);
-        f.write("\x03", 1);
+        f.write("\x06", 1);
         f.write("db0key", 6);
-        f.write("\x07", 1);
+        f.write("\x08", 1);
         f.write("db0value", 8);
         
         // DB 1
@@ -230,9 +230,9 @@ TEST_F(PersistenceIntegrationTest, RDBWithMultipleDatabases) {
         f.write("\x01", 1);
         f.write("\x00", 1);
         f.write("\x00", 1);
-        f.write("\x03", 1);
+        f.write("\x06", 1);
         f.write("db1key", 6);
-        f.write("\x07", 1);
+        f.write("\x08", 1);
         f.write("db1value", 8);
         
         f.write("\xFF", 1);

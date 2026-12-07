@@ -42,82 +42,66 @@ std::vector<std::tuple<std::string, std::string, int>> RedisPersistence::loadDat
     rdbFile.ignore(4);
     // Current time is re-read for each entry (below): computing it once would
     // make TTLs of later entries too short on a long load.
+    int current_db = -1;
     while (true) {
         uint8_t opcode;
         rdbFile.read((char*) &opcode, 1);
+        if (!rdbFile) {
+            break;
+        }
         LOG_INFO("Opcode: ", std::hex, int(opcode));
         if (opcode == 0xFF) {
             break;
         } else if (opcode == 0xfe) {
             uint8_t db_num;
             rdbFile.read((char*) &db_num, 1);
-            uint8_t op;
-            rdbFile.read((char*) &op, 1);
-            LOG_INFO("0xFE db_num: ", db_num, " op: ", op);
             bool is_encoded = false;
-            int hash_size = read_length(rdbFile, is_encoded);
-            int exp_size = read_length(rdbFile, is_encoded);
-            LOG_INFO("Size of hash table: ", hash_size, " expiry: ", exp_size);
-        } else if (opcode == 0xFD) {
-            // Expire time in seconds
-            uint32_t expire_s = 0;
-            rdbFile.read(reinterpret_cast<char*>(&expire_s), 4);
-
-            // Next byte is the type opcode (usually 0x00 for string)
-            uint8_t type;
-            rdbFile.read(reinterpret_cast<char*>(&type), 1);
-
-            if (type == 0x00) {
-                std::string key = read_length_prefixed_string(rdbFile);
-                std::string value = read_length_prefixed_string(rdbFile);
-                int64_t now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                                     std::chrono::system_clock::now().time_since_epoch())
-                                     .count();
-                int64_t ttl_ms_int = static_cast<int64_t>(expire_s) * 1000 - now_ms;
-                LOG_INFO("Read key: ", key, " value: ", value,
-                         " expire_s: ", std::to_string(ttl_ms_int));
-                if (ttl_ms_int <= 0) {
-                    ttl_ms_int = 0;
-                    LOG_INFO("Skipping");
-                    continue;
-                }
-                state.push_back({key, value, ttl_ms_int});
-            } else {
-                LOG_WARN("Unexpected type after 0xFD: 0x", std::hex, (int) type);
-            }
-        } else if (opcode == 0xFC) {
-            // Expire time in milliseconds
-            uint64_t expire_ms = 0;
-            rdbFile.read(reinterpret_cast<char*>(&expire_ms), 8);
-
-            // Next byte is the type opcode (usually 0x00 for string)
-            uint8_t type;
-            rdbFile.read(reinterpret_cast<char*>(&type), 1);
-
-            if (type == 0x00) {
-                std::string key = read_length_prefixed_string(rdbFile);
-                std::string value = read_length_prefixed_string(rdbFile);
-                int64_t now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                                     std::chrono::system_clock::now().time_since_epoch())
-                                     .count();
-                int64_t ttl_ms_int = static_cast<int64_t>(expire_ms) - now_ms;
-                LOG_INFO("Read key: ", key, " value: ", value,
-                         " expire_ms: ", std::to_string(expire_ms));
-                if (ttl_ms_int < 0) {
-                    ttl_ms_int = 0;
-                    LOG_INFO("Skipping");
-                    continue;
-                }
-                state.push_back({key, value, (int) ttl_ms_int});
-            } else {
-                LOG_WARN("Unexpected type after 0xFC: 0x", std::hex, (int) type);
-            }
+            int hash_size = (int) read_length(rdbFile, is_encoded);
+            int exp_size = (int) read_length(rdbFile, is_encoded);
+            LOG_INFO("0xFE db_num: ", db_num, " hash: ", hash_size, " expiry: ", exp_size);
+            current_db = db_num;
         } else if (opcode == 0x00) {
             // String key-value pair
             std::string key = read_length_prefixed_string(rdbFile);
             std::string value = read_length_prefixed_string(rdbFile);
             LOG_INFO("Read key: ", key, " value: ", value);
-            state.push_back({key, value, -1});
+            if (current_db == 0) {
+                state.push_back({key, value, -1});
+            }
+        } else if (opcode == 0xFD || opcode == 0xFC) {
+            // Expire time in seconds (0xFD) or milliseconds (0xFC)
+            uint64_t expire_at = 0;
+            if (opcode == 0xFD) {
+                // Expire time in seconds
+                uint32_t expire_s = 0;
+                rdbFile.read(reinterpret_cast<char*>(&expire_s), 4);
+                expire_at = static_cast<uint64_t>(expire_s) * 1000;
+            } else {
+                // Expire time in milliseconds
+                uint64_t expire_ms = 0;
+                rdbFile.read(reinterpret_cast<char*>(&expire_ms), 8);
+                expire_at = expire_ms;
+            }
+
+            // Next byte is the type opcode (usually 0x00 for string)
+            uint8_t type;
+            rdbFile.read((char*)&type, 1);
+
+            if (type == 0x00) {
+                std::string key = read_length_prefixed_string(rdbFile);
+                std::string value = read_length_prefixed_string(rdbFile);
+                int64_t now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                     std::chrono::system_clock::now().time_since_epoch())
+                                     .count();
+                int64_t ttl_ms = static_cast<int64_t>(expire_at) - now_ms;
+                bool expired = ttl_ms <= 0;
+                LOG_INFO("Read key: ", key, " value: ", value, " expire_at: ", std::to_string(expire_at));
+                if (!expired && current_db == 0) {
+                    state.push_back({key, value, static_cast<int>(ttl_ms)});
+                }
+            } else {
+                LOG_WARN("Unexpected type after 0x", std::hex, (int) opcode, ": 0x", std::hex, (int) type);
+            }
         } else {
             LOG_WARN("Unknown_opcode: ", std::hex, (int) opcode);
         }
