@@ -39,7 +39,7 @@ struct ClientState {
     bool multi = false;
     std::vector<std::vector<std::string>> commands;
     int num_replicas = 0;
-    int wait_target_offset = 0;
+    uint64_t wait_target_offset = 0;
 
     bool is_subscribed = false;
     std::string recv_buffer;
@@ -66,7 +66,7 @@ class RedisServer {
     ServerRole role;
     std::string master_repl_id;
     std::pair<std::string, int> master_port;
-    int master_repl_offset;
+    uint64_t master_repl_offset;
     std::string default_user;
     int server_fd;
 

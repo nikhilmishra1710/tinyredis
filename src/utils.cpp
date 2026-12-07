@@ -8,6 +8,9 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <sys/select.h>
+#include <sys/socket.h>
+#include <unistd.h>
 
 std::string hex_to_binary(const std::string& hex) {
     std::string bin;
@@ -87,4 +90,26 @@ std::optional<double> parse_double(const std::string& input) {
     if (end != input.c_str() + input.size() || errno == ERANGE)
         return std::nullopt;
     return value;
+}
+
+bool send_all(int fd, const std::string& data) {
+    size_t sent = 0;
+    while (sent < data.size()) {
+        ssize_t n = send(fd, data.data() + sent, data.size() - sent, MSG_NOSIGNAL);
+        if (n > 0) {
+            sent += static_cast<size_t>(n);
+        } else if (n < 0 && errno == EINTR) {
+            continue;
+        } else if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            fd_set write_fds;
+            FD_ZERO(&write_fds);
+            FD_SET(fd, &write_fds);
+            struct timeval tv{1, 0};
+            if (select(fd + 1, nullptr, &write_fds, nullptr, &tv) <= 0)
+                return false;
+        } else {
+            return false;
+        }
+    }
+    return true;
 }

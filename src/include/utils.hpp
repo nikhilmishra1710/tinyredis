@@ -14,4 +14,9 @@ std::optional<int> parse_int32(const std::string& input);
 std::optional<uint64_t> parse_uint64(const std::string& input);
 std::optional<double> parse_double(const std::string& input);
 
+// Sends the whole buffer on fd, handling partial writes, EINTR and EAGAIN
+// (waiting briefly for writability). Uses MSG_NOSIGNAL so a closed peer
+// cannot kill the process with SIGPIPE. Returns false on fatal error.
+bool send_all(int fd, const std::string& data);
+
 #endif

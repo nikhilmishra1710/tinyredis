@@ -1,6 +1,7 @@
 #include "include/pubSubManager.hpp"
 #include "include/logger_macro.hpp"
 #include "include/respParser.hpp"
+#include "include/utils.hpp"
 #include <mutex>
 #include <shared_mutex>
 #include <sys/socket.h>
@@ -27,7 +28,7 @@ int PubSubManager::publish(const std::string& channel, const std::string& messag
         std::string updated_message = RESPParser::array({"message", channel, message});
         for (const auto fd : client_fds) {
             LOG_INFO("Sent message to fd: ", fd);
-            send(fd, updated_message.c_str(), updated_message.size(), 0);
+            send_all(fd, updated_message);
         }
 
         return client_fds.size();

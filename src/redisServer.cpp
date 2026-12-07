@@ -30,6 +30,14 @@
 #include <vector>
 
 namespace {
+constexpr size_t CLIENT_BUFFER_SIZE = 2048;
+constexpr int SELECT_TIMEOUT_SECONDS = 1;
+// Empty RDB payload (Redis 7.2, no keys) sent to replicas on FULLRESYNC.
+constexpr const char* EMPTY_RDB_HEX =
+    "524544495330303131fa0972656469732d76657205372e322e30fa0a72656469732d"
+    "62697473c040fa056374696d65c26d08bc65fa08757365642d6d656dc2b0c41000fa"
+    "08616f662d62617365c000fff06e3bfec0ff5aa2";
+
 // Case-insensitive comparison for Redis command keywords.
 bool iequals(const std::string& a, const std::string& b) {
     if (a.size() != b.size())
@@ -38,31 +46,6 @@ bool iequals(const std::string& a, const std::string& b) {
         if (std::tolower(static_cast<unsigned char>(a[i])) !=
             std::tolower(static_cast<unsigned char>(b[i])))
             return false;
-    }
-    return true;
-}
-
-// Send the whole buffer, handling partial writes and EINTR.
-// MSG_NOSIGNAL prevents SIGPIPE from killing the server when a peer is gone.
-bool send_all(int fd, const std::string& data) {
-    size_t sent = 0;
-    while (sent < data.size()) {
-        ssize_t n = send(fd, data.data() + sent, data.size() - sent, MSG_NOSIGNAL);
-        if (n > 0) {
-            sent += static_cast<size_t>(n);
-        } else if (n < 0 && errno == EINTR) {
-            continue;
-        } else if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-            // Socket buffer full: wait briefly for writability.
-            fd_set write_fds;
-            FD_ZERO(&write_fds);
-            FD_SET(fd, &write_fds);
-            struct timeval tv{1, 0};
-            if (select(fd + 1, nullptr, &write_fds, nullptr, &tv) <= 0)
-                return false;
-        } else {
-            return false;
-        }
     }
     return true;
 }
@@ -133,7 +116,7 @@ void RedisServer::start() {
                             repl.getFd(), request_array); // Execute like normal client cmd
                         LOG_INFO("Slave response: ", response);
                         if (request_array[0] == "REPLCONF" && request_array[1] == "GETACK") {
-                            send(repl.getFd(), response.c_str(), response.size(), 0);
+                            send_all(repl.getFd(), response);
                         }
                         int offset = 1 + std::to_string(request_array.size()).size() + 2;
                         for (const auto ele : request_array) {
@@ -170,7 +153,7 @@ void RedisServer::start() {
         for (int fd : client_fds) {
             FD_SET(fd, &read_fds);
         }
-        timeval tv{1, 0};
+        timeval tv{SELECT_TIMEOUT_SECONDS, 0};
 
         int activity = select(max_fd + 1, &read_fds, nullptr, nullptr, &tv);
         if (activity < 0) {
@@ -275,6 +258,12 @@ int RedisServer::accept_client() {
     int client_fd = accept(server_fd, (struct sockaddr*) &client_addr, &addr_len);
     if (client_fd < 0) {
         LOG_ERROR("Accept failed");
+        return client_fd;
+    }
+    // Non-blocking so a slow/stalled client cannot stall the event loop.
+    int flags = fcntl(client_fd, F_GETFL, 0);
+    if (flags != -1) {
+        fcntl(client_fd, F_SETFL, flags | O_NONBLOCK);
     }
 
     return client_fd;
@@ -282,8 +271,10 @@ int RedisServer::accept_client() {
 
 // Returns true if client still connected, false if disconnected
 bool RedisServer::handle_client(int client_fd) {
-    char buffer[2048] = {0};
+    char buffer[CLIENT_BUFFER_SIZE] = {0};
     int bytes = recv(client_fd, buffer, sizeof(buffer) - 1, 0);
+    if (bytes < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR))
+        return true; // nothing to read right now, stay connected
     if (bytes <= 0)
         return false; // disconnected
 
@@ -327,7 +318,7 @@ void RedisServer::process_client_command(int client_fd, const std::string& reque
     if (is_write_command(request_array[0]) && slave_fds.size() > 0) {
         for (const auto [fd, state] : slave_fds) {
             LOG_INFO("Propogating to slave fd: ", std::to_string(fd));
-            send(fd, request.c_str(), request.size(), 0);
+            send_all(fd, request);
         }
     }
 
@@ -336,14 +327,14 @@ void RedisServer::process_client_command(int client_fd, const std::string& reque
         if (request_array[0] != "EXEC" && request_array[0] != "DISCARD") {
             state.commands.push_back(request_array);
             response = RESPParser::simple_string("QUEUED");
-            send(client_fd, response.c_str(), response.size(), 0);
+            send_all(client_fd, response);
             return;
         }
     }
 
     if (state.is_subscribed) {
         response = execute_command_sub_mode(client_fd, request_array);
-        send(client_fd, response.c_str(), response.size(), 0);
+        send_all(client_fd, response);
         return;
     }
 
@@ -377,11 +368,8 @@ void RedisServer::process_client_command(int client_fd, const std::string& reque
         response = RESPParser::simple_string("FULLRESYNC " + master_repl_id + " " +
                                              std::to_string(master_repl_offset));
 
-        std::string hex_str = "524544495330303131fa0972656469732d76657205372e322e30fa0a72656469732d"
-                              "62697473c040fa056374696d65c26d08bc65fa08757365642d6d656dc2b0c41000fa"
-                              "08616f662d62617365c000fff06e3bfec0ff5aa2";
-        std::string bin = hex_to_binary(hex_str);
-        send(client_fd, response.c_str(), response.size(), 0);
+        std::string bin = hex_to_binary(EMPTY_RDB_HEX);
+        send_all(client_fd, response);
         LOG_INFO("Bin RDB file: ", bin);
         response = "$" + std::to_string(bin.size()) + "\r\n" + bin;
         SlaveState state = {client_fd, "", (size_t) master_repl_offset, false};
@@ -392,7 +380,7 @@ void RedisServer::process_client_command(int client_fd, const std::string& reque
     if (is_write_command(request_array[0]))
         master_repl_offset += request.size();
 
-    send(client_fd, response.c_str(), response.size(), 0);
+    send_all(client_fd, response);
 }
 
 std::string RedisServer::execute_command(int client_fd, std::vector<std::string> request_array) {
@@ -1087,7 +1075,7 @@ void RedisServer::check_blocked_clients_timeout() {
             bool timed_out = state.timeout > 0 && elapsed >= state.timeout;
             if (acks >= state.num_replicas || timed_out) {
                 std::string response = ":" + std::to_string(acks) + "\r\n";
-                send(fd, response.c_str(), response.size(), 0);
+                send_all(fd, response);
                 LOG_INFO("WAIT finished for client ", fd, ": acks=", acks);
                 to_unblock.push_back(fd);
             }
@@ -1099,7 +1087,7 @@ void RedisServer::check_blocked_clients_timeout() {
             auto state = client_state[fd];
             std::string response = RESPParser::null_array();
             if (state.block_type != BlockType::WAIT) {
-                send(fd, response.c_str(), response.size(), 0);
+                send_all(fd, response);
             }
             // Remove this client from every key it was waiting on.
             std::vector<std::string> wait_keys;
@@ -1148,7 +1136,7 @@ void RedisServer::check_blocked_clients(int client_fd, const std::string& key) {
         if (auto val = redisStore.xread(keys, ids)) {
             LOG_INFO("XREAD woke client: ", state.client_fd, " key: ", key,
                      " value: ", val.value());
-            send(state.client_fd, val.value().c_str(), val.value().size(), 0);
+            send_all(state.client_fd, val.value());
             success = true;
         }
     } else {
@@ -1156,7 +1144,7 @@ void RedisServer::check_blocked_clients(int client_fd, const std::string& key) {
             LOG_INFO("BLPOP woke client: ", state.client_fd, " key: ", key,
                      " value: ", val.value()[0]);
             std::string wait_response = RESPParser::array({key, val.value()[0]});
-            send(state.client_fd, wait_response.c_str(), wait_response.size(), 0);
+            send_all(state.client_fd, wait_response);
             success = true;
         }
     }

@@ -1,6 +1,7 @@
 #include "include/logger_macro.hpp"
 #include "include/replicationManager.hpp"
 #include "include/respParser.hpp"
+#include "include/utils.hpp"
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <netinet/in.h>
@@ -40,8 +41,7 @@ bool ReplicationManager::connectToMaster(const std::string& host, int port) {
 bool ReplicationManager::sendCommand(const std::string& cmd) {
     if (master.fd < 0)
         return false;
-    ssize_t n = send(master.fd, cmd.c_str(), cmd.size(), 0);
-    if (n < 0) {
+    if (!send_all(master.fd, cmd)) {
         LOG_ERROR("Failed to send command: ", std::to_string(errno));
         return false;
     }
