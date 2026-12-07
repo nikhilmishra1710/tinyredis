@@ -368,8 +368,9 @@ public:
         }
         
         std::vector<std::string> responses;
+        std::string pipeline_buffer;
         for (size_t i = 0; i < cmds.size(); ++i) {
-            responses.push_back(recv_response());
+            responses.push_back(recv_response(5000, pipeline_buffer));
         }
         return responses;
     }
@@ -378,14 +379,16 @@ public:
     int fd() const { return sock_; }
 
 private:
-    std::string recv_response(int timeout_ms = 5000) {
+    std::string recv_response(int timeout_ms, std::string& buffer) {
         auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
         std::string response;
 
         while (true) {
             // Try to parse what we have
-            if (try_parse_response(response)) {
-                return response;
+            if (try_parse_response(buffer, response)) {
+                std::string result = response;
+                response.clear();
+                return result;
             }
 
             // Check timeout
@@ -406,14 +409,22 @@ private:
                 if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) continue;
                 throw std::runtime_error("Connection closed or error");
             }
-            response.append(buf, n);
+            buffer.append(buf, n);
         }
     }
 
-    bool try_parse_response(std::string& response) {
+    std::string recv_response(int timeout_ms = 5000) {
+        std::string buffer;
+        return recv_response(timeout_ms, buffer);
+    }
+
+    bool try_parse_response(std::string& response, std::string& value) {
         if (response.empty()) return false;
         size_t pos = 0;
-        return parse_value(response, pos);
+        if (!parse_value(response, pos)) return false;
+        value = response.substr(0, pos);
+        response.erase(0, pos);
+        return true;
     }
 
     // Parse a single RESP value starting at *pos*, advancing *pos* past it.
