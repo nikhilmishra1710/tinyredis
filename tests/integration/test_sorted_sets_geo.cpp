@@ -155,7 +155,8 @@ TEST_F(SortedSetsGeoTest, GeoDist) {
     // Parse the number
     size_t dollar = resp.find('$');
     size_t crlf = resp.find("\r\n", dollar);
-    std::string dist_str = resp.substr(dollar + 1, crlf - dollar - 1);
+    long len = std::stol(resp.substr(dollar + 1, crlf - dollar - 1));
+    std::string dist_str = resp.substr(crlf + 2, len);
     long dist = std::stol(dist_str);
     EXPECT_NEAR(dist, 4130000, 100000);  // Within 100km
 }

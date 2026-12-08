@@ -1,4 +1,5 @@
 #include "gtest/gtest.h"
+#include "redisPersistence.hpp"
 #include "test_harness.hpp"
 #include <vector>
 #include <string>
@@ -145,10 +146,10 @@ TEST_F(PersistenceIntegrationTest, LoadRDBWithExpiryMilliseconds) {
         f.write("\xFC", 1);
         f.write(reinterpret_cast<char*>(&expire_at_ms), 8);
         f.write("\x00", 1);
-        f.write("\x0c", 1);
-        f.write("expire_ms_key", 12);
         f.write("\x0d", 1);
-        f.write("expire_ms_value", 13);
+        f.write("expire_ms_key", 13);
+        f.write("\x0f", 1);
+        f.write("expire_ms_value", 15);
         
         f.write("\xFF", 1);
         f.write("\x00\x00\x00\x00\x00\x00\x00\x00", 8);
@@ -164,7 +165,7 @@ TEST_F(PersistenceIntegrationTest, LoadRDBWithExpiryMilliseconds) {
     RespClient client("127.0.0.1", port);
     
     std::string resp = client.send_array({"GET", "expire_ms_key"});
-    EXPECT_EQ(resp, "$13\r\nexpire_ms_value\r\n");
+    EXPECT_EQ(resp, "$15\r\nexpire_ms_value\r\n");
 }
 
 TEST_F(PersistenceIntegrationTest, ExpiredKeysNotLoaded) {
@@ -255,4 +256,65 @@ TEST_F(PersistenceIntegrationTest, RDBWithMultipleDatabases) {
     // DB 1 keys not accessible (single DB implementation)
     resp = client.send_array({"GET", "db1key"});
     EXPECT_EQ(resp, "$-1\r\n");
+}
+
+TEST_F(PersistenceIntegrationTest, SaveWritesRdbFile) {
+    int port = get_test_port();
+    std::vector<std::string> args = {
+        "--dir", test_dir_,
+        "--dbfilename", "data.rdb"
+    };
+
+    auto server = std::make_unique<RedisServerFixedPort>(port, args);
+    RespClient client("127.0.0.1", port);
+
+    EXPECT_EQ(client.send_array({"SET", "persistent_key", "persistent_value"}), "+OK\r\n");
+    EXPECT_EQ(client.send_array({"SET", "expiring_key", "expiring_value", "PX", "60000"}),
+              "+OK\r\n");
+    ASSERT_EQ(client.send_array({"SAVE"}), "+OK\r\n");
+
+    RedisPersistence persist(test_dir_, "data.rdb");
+    auto state = persist.loadDataset();
+    ASSERT_EQ(state.size(), 2);
+
+    for (const auto& [key, value, ttl] : state) {
+        if (key == "persistent_key") {
+            EXPECT_EQ(value, "persistent_value");
+            EXPECT_EQ(ttl, -1);
+        } else if (key == "expiring_key") {
+            EXPECT_EQ(value, "expiring_value");
+            EXPECT_GT(ttl, 0);
+            EXPECT_LE(ttl, 60000);
+        } else {
+            FAIL() << "Unexpected key: " << key;
+        }
+    }
+}
+
+TEST_F(PersistenceIntegrationTest, BackgroundSaveWritesRdbFile) {
+    int port = get_test_port();
+    std::vector<std::string> args = {
+        "--dir", test_dir_,
+        "--dbfilename", "data.rdb"
+    };
+
+    auto server = std::make_unique<RedisServerFixedPort>(port, args);
+    RespClient client("127.0.0.1", port);
+
+    EXPECT_EQ(client.send_array({"SET", "background_key", "background_value"}), "+OK\r\n");
+    ASSERT_EQ(client.send_array({"BGSAVE"}), "+Background saving started\r\n");
+
+    RedisPersistence persist(test_dir_, "data.rdb");
+    auto state = persist.loadDataset();
+    for (int attempt = 0; attempt < 50 && state.empty(); ++attempt) {
+        state = persist.loadDataset();
+        if (state.empty()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+    }
+
+    ASSERT_EQ(state.size(), 1);
+    EXPECT_EQ(std::get<0>(state[0]), "background_key");
+    EXPECT_EQ(std::get<1>(state[0]), "background_value");
+    EXPECT_EQ(std::get<2>(state[0]), -1);
 }

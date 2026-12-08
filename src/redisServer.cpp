@@ -23,6 +23,7 @@
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/types.h>
+#include <thread>
 #include <tuple>
 #include <unistd.h>
 #include <unordered_set>
@@ -191,6 +192,7 @@ void RedisServer::start() {
                     close(fd);
                     it = client_fds.erase(it);
                     client_state.erase(fd);
+                    slave_fds.erase(fd);
                     continue;
                 }
             }
@@ -441,6 +443,23 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
             } else {
                 response = RESPParser::null_string();
             }
+        }
+    } else if (request_array[0] == "SAVE" || request_array[0] == "BGSAVE") {
+        if (request_array.size() != 1) {
+            response = RESPParser::error_string("Wrong number of arguments for command");
+        } else if (request_array[0] == "SAVE") {
+            response = persist.saveDataset(redisStore.snapshot())
+                           ? RESPParser::simple_string("OK")
+                           : RESPParser::error_string("Unable to save dataset");
+        } else {
+            std::thread([dir = persist.getDir(), dbfilename = persist.getDbFileName(),
+                         state = redisStore.snapshot()] {
+                RedisPersistence background_persist(dir, dbfilename);
+                if (!background_persist.saveDataset(state)) {
+                    LOG_ERROR("Background RDB save failed");
+                }
+            }).detach();
+            response = RESPParser::simple_string("Background saving started");
         }
     } else if (request_array[0] == "RPUSH") {
         if (request_array.size() < 3) {
@@ -872,10 +891,14 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
         if (request_array.size() != 3) {
             response = RESPParser::error_string("Wrong number of arguments for command");
         } else {
-            double score = redisStore.zscore(request_array[1], request_array[2]);
-            std::ostringstream oss;
-            oss << std::fixed << std::setprecision(17) << score;
-            response = RESPParser::bulk_string(oss.str());
+            auto score = redisStore.zscore(request_array[1], request_array[2]);
+            if (score.has_value()) {
+                std::ostringstream oss;
+                oss << std::fixed << std::setprecision(17) << score.value();
+                response = RESPParser::bulk_string(oss.str());
+            } else {
+                response = RESPParser::null_string();
+            }
         }
     } else if (request_array[0] == "ZREM") {
         if (request_array.size() != 3) {
@@ -925,10 +948,10 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
             response = RESPParser::bulk_string(std::to_string(dist));
         }
     } else if (request_array[0] == "GEOSEARCH") {
-        if (request_array.size() != 8) {
+        if (request_array.size() != 7 && request_array.size() != 8) {
             response = RESPParser::error_string("Wrong number of arguments for command");
         } else {
-            std::string unit = request_array[7];
+            std::string unit = request_array.size() == 8 ? request_array[7] : "m";
             double factor = 1;
             if (unit == "km") {
                 factor = 1000;

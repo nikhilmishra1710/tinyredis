@@ -73,6 +73,31 @@ std::optional<std::string> RedisStore::get(const std::string& key) {
     }
 }
 
+std::vector<std::tuple<std::string, std::string, int64_t>> RedisStore::snapshot() {
+    std::vector<std::tuple<std::string, std::string, int64_t>> state;
+    std::shared_lock<std::shared_mutex> read_lock(store_lock);
+    auto now = std::chrono::steady_clock::now();
+
+    for (const auto& [key, entity] : store) {
+        if (is_expired(key)) {
+            continue;
+        }
+        auto value = std::dynamic_pointer_cast<StringValue>(entity);
+        if (!value) {
+            continue;
+        }
+
+        int64_t ttl_ms = -1;
+        auto expiry_it = expiry.find(key);
+        if (expiry_it != expiry.end()) {
+            ttl_ms = std::chrono::duration_cast<std::chrono::milliseconds>(expiry_it->second - now)
+                         .count();
+        }
+        state.push_back({key, value->data, ttl_ms});
+    }
+    return state;
+}
+
 int RedisStore::rpush(const std::string& key, const std::vector<std::string>& values) {
     try {
         LOG_INFO("RPUSH key: ", key, " values: ", values.size());
@@ -481,17 +506,22 @@ int RedisStore::zcard(const std::string& key) {
     return entry->members_score.size();
 }
 
-double RedisStore::zscore(const std::string& key, const std::string& member) {
+std::optional<double> RedisStore::zscore(const std::string& key, const std::string& member) {
     std::shared_lock<std::shared_mutex> read_lock(store_lock);
 
-    std::shared_ptr<SortedSetValue> entry = std::dynamic_pointer_cast<SortedSetValue>(store[key]);
+    auto it = store.find(key);
+    if (it == store.end())
+        return std::nullopt;
+
+    std::shared_ptr<SortedSetValue> entry = std::dynamic_pointer_cast<SortedSetValue>(it->second);
     if (!entry)
-        return -1;
+        return std::nullopt;
 
-    if (entry->members_score.find(member) == entry->members_score.end())
-        return -1;
+    auto member_it = entry->members_score.find(member);
+    if (member_it == entry->members_score.end())
+        return std::nullopt;
 
-    return entry->members_score[member];
+    return member_it->second;
 }
 
 int RedisStore::zrem(const std::string& key, const std::string& member) {
@@ -541,12 +571,12 @@ std::vector<std::pair<double, double>> RedisStore::geopos(const std::string& key
                                                           const std::vector<std::string>& members) {
     std::vector<std::pair<double, double>> response;
     for (const auto& member : members) {
-        double score = zscore(key, member);
-        if (score == -1 || static_cast<uint64_t>(score) != score) {
-            response.push_back({360, 360});
-        } else {
-            std::pair<double, double> coords = GeoHelper::decode(static_cast<uint64_t>(score));
+        auto score = zscore(key, member);
+        if (score.has_value() && static_cast<uint64_t>(score.value()) == score.value()) {
+            std::pair<double, double> coords = GeoHelper::decode(static_cast<uint64_t>(score.value()));
             response.push_back(coords);
+        } else {
+            response.push_back({360, 360});
         }
     }
 

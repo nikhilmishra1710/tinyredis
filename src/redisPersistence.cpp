@@ -21,8 +21,8 @@ std::string RedisPersistence::getDbFileName() {
     return dbFileName;
 }
 
-std::vector<std::tuple<std::string, std::string, int>> RedisPersistence::loadDataset() {
-    std::vector<std::tuple<std::string, std::string, int>> state;
+std::vector<DatasetEntry> RedisPersistence::loadDataset() {
+    std::vector<DatasetEntry> state;
     std::string fullPath = dir + "/" + dbFileName;
     TEST_LOG_DEBUG("Loading RDB from: " + fullPath);
     std::ifstream rdbFile(fullPath, std::ios::binary);
@@ -97,7 +97,7 @@ std::vector<std::tuple<std::string, std::string, int>> RedisPersistence::loadDat
                 bool expired = ttl_ms <= 0;
                 LOG_INFO("Read key: ", key, " value: ", value, " expire_at: ", std::to_string(expire_at));
                 if (!expired && current_db == 0) {
-                    state.push_back({key, value, static_cast<int>(ttl_ms)});
+                    state.push_back({key, value, ttl_ms});
                 }
             } else {
                 LOG_WARN("Unexpected type after 0x", std::hex, (int) opcode, ": 0x", std::hex, (int) type);
@@ -109,6 +109,78 @@ std::vector<std::tuple<std::string, std::string, int>> RedisPersistence::loadDat
 
     rdbFile.close();
     return state;
+}
+
+bool RedisPersistence::saveDataset(const std::vector<DatasetEntry>& state) {
+    std::string fullPath = dir + "/" + dbFileName;
+    std::ofstream rdbFile(fullPath, std::ios::binary | std::ios::trunc);
+    if (!rdbFile.is_open()) {
+        LOG_ERROR("Unable to open RDB file for writing: ", fullPath);
+        return false;
+    }
+
+    rdbFile.write("REDIS", 5);
+    rdbFile.write("0009", 4);
+
+    uint8_t opcode = 0xFE;
+    rdbFile.write(reinterpret_cast<char*>(&opcode), 1);
+    uint8_t db_num = 0;
+    rdbFile.write(reinterpret_cast<char*>(&db_num), 1);
+    write_length(rdbFile, state.size());
+    uint64_t expiry_count = 0;
+    for (const auto& entry : state) {
+        if (std::get<2>(entry) >= 0) {
+            ++expiry_count;
+        }
+    }
+    write_length(rdbFile, expiry_count);
+
+    int64_t now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                         std::chrono::system_clock::now().time_since_epoch())
+                         .count();
+    for (const auto& [key, value, ttl_ms] : state) {
+        if (ttl_ms >= 0) {
+            opcode = 0xFC;
+            rdbFile.write(reinterpret_cast<char*>(&opcode), 1);
+            uint64_t expire_at_ms = static_cast<uint64_t>(now_ms + ttl_ms);
+            rdbFile.write(reinterpret_cast<char*>(&expire_at_ms), 8);
+        }
+
+        opcode = 0x00;
+        rdbFile.write(reinterpret_cast<char*>(&opcode), 1);
+        write_length_prefixed_string(rdbFile, key);
+        write_length_prefixed_string(rdbFile, value);
+    }
+
+    opcode = 0xFF;
+    rdbFile.write(reinterpret_cast<char*>(&opcode), 1);
+    uint64_t checksum = 0;
+    rdbFile.write(reinterpret_cast<char*>(&checksum), 8);
+    rdbFile.close();
+    return !rdbFile.fail();
+}
+
+void RedisPersistence::write_length(std::ofstream& file, uint64_t length) {
+    if (length < 64) {
+        uint8_t encoded = static_cast<uint8_t>(length);
+        file.write(reinterpret_cast<char*>(&encoded), 1);
+    } else if (length < 16384) {
+        uint8_t first = 0x40 | ((length >> 8) & 0x3F);
+        uint8_t second = length & 0xFF;
+        file.write(reinterpret_cast<char*>(&first), 1);
+        file.write(reinterpret_cast<char*>(&second), 1);
+    } else {
+        uint8_t marker = 0x80;
+        file.write(reinterpret_cast<char*>(&marker), 1);
+        uint32_t encoded = static_cast<uint32_t>(length);
+        file.write(reinterpret_cast<char*>(&encoded), 4);
+    }
+}
+
+void RedisPersistence::write_length_prefixed_string(std::ofstream& file,
+                                                    const std::string& value) {
+    write_length(file, value.size());
+    file.write(value.data(), value.size());
 }
 
 uint64_t RedisPersistence::read_length(std::ifstream& file, bool& is_encoded) {
