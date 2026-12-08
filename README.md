@@ -1,33 +1,52 @@
-[![progress-banner](https://backend.codecrafters.io/progress/redis/15957f35-466f-4000-b728-539f6bdc565b)](https://app.codecrafters.io/users/codecrafters-bot?r=2qF)
+# C++ Redis Clone
 
-This is a starting point for C++ solutions to the
-["Build Your Own Redis" Challenge](https://codecrafters.io/challenges/redis).
+A Redis-compatible server implemented in C++23, focused on protocol fidelity
+and in-memory data structures, with persistence, replication and pub/sub.
 
-In this challenge, you'll build a toy Redis clone that's capable of handling
-basic commands like `PING`, `SET` and `GET`. Along the way we'll learn about
-event loops, the Redis protocol and more.
+## Overview
 
-**Note**: If you're viewing this repo on GitHub, head over to
-[codecrafters.io](https://codecrafters.io) to try the challenge.
+Implements an in-memory Redis-style server supporting core data structures,
+TTL/expiry, RDB persistence, replication, pub/sub and blocking commands, all
+driven by an event loop and a RESP codec.
 
-# Passing the first stage
+## Architecture
 
-The entry point for your Redis implementation is in `src/main.cpp`. Study and
-uncomment the relevant code, and push your changes to pass the first stage:
-
-```sh
-git commit -am "pass 1st stage" # any msg
-git push origin master
+```mermaid
+flowchart TD
+    Client["Client / Redis CLI"] -->|"RESP commands"| Server["RedisServer<br/>event loop + connection handling"]
+    Server --> Dispatch["Command Dispatch<br/>execute_command"]
+    Dispatch --> Store["RedisStore<br/>typed values + expiry + snapshot"]
+    Dispatch --> Persist["RedisPersistence<br/>SAVE / BGSAVE"]
+    Dispatch --> Repl["ReplicationManager"]
+    Dispatch --> PubSub["PubSubManager"]
+    Store --> Values["Data Types<br/>strings, lists, hashes, sets, sorted sets, streams, geo"]
+    Persist --> Values
 ```
 
-That's all!
+- `src/main.cpp` — entry point wiring together server, store, persistence,
+  replication and pub/sub.
+- `src/redisServer.cpp` — event loop, client connection handling and command
+  dispatch (`execute_command`).
+- `src/redisStore.cpp` — in-memory data store with typed values (strings, lists,
+  hashes, sets, sorted sets, streams, geo) guarded by mutexes, plus expiry
+  tracking and dataset snapshotting.
+- `src/redisPersistence.cpp` — RDB persistence (save/load dataset; wired to
+  `SAVE` / `BGSAVE`).
+- `src/replicationManager.cpp` — master/replica replication (`SLAVEOF`,
+  `PSYNC`, `REPLCONF`, `WAIT`).
+- `src/pubSubManager.cpp` — pub/sub (`SUBSCRIBE`, `PUBLISH`).
+- `src/respParser.cpp` — RESP encode/decode helpers.
+- `src/geoHelper.cpp` — geo coordinate encode/decode (geohash) and Haversine
+  distance.
+- `src/redisValue.cpp`, `src/utils.cpp` — value implementations and utilities.
 
-# Stage 2 & beyond
-
-Note: This section is for stages 2 and beyond.
+## Running locally
 
 1. Ensure you have `cmake` installed locally
-1. Run `./your_program.sh` to run your Redis server, which is implemented in
+2. Run `./your_program.sh` to run your Redis server, which is implemented in
    `src/main.cpp`.
-1. Commit your changes and run `git push origin master` to submit your solution
-   to CodeCrafters. Test output will be streamed to your terminal.
+
+## Testing
+
+- Unit tests: `./build/tests/unit_tests`
+- Integration tests: `./build/tests/integration_tests`
