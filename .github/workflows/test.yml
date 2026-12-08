@@ -1,0 +1,31 @@
+name: Test
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ git
+          git clone --depth 1 https://github.com/microsoft/vcpkg.git /opt/vcpkg
+          sudo /opt/vcpkg/bootstrap-vcpkg.sh -disableMetrics
+
+      - name: Configure
+        run: cmake -B build -S . -DCMAKE_TOOLCHAIN_FILE=/opt/vcpkg/scripts/buildsystems/vcpkg.cmake
+
+      - name: Build
+        run: cmake --build ./build -j$(nproc)
+
+      - name: Run unit tests
+        run: ./build/tests/unit_tests
+
+      - name: Run integration tests
+        run: ./build/tests/integration_tests

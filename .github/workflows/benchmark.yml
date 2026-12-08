@@ -1,0 +1,56 @@
+name: Benchmark
+
+on:
+  workflow_dispatch:
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ git python3
+          git clone --depth 1 https://github.com/microsoft/vcpkg.git /opt/vcpkg
+          sudo /opt/vcpkg/bootstrap-vcpkg.sh -disableMetrics
+
+      - name: Configure
+        run: cmake -B build -S . -DCMAKE_TOOLCHAIN_FILE=/opt/vcpkg/scripts/buildsystems/vcpkg.cmake
+
+      - name: Build
+        run: cmake --build ./build -j$(nproc)
+
+      - name: Start redis server
+        run: |
+          ./build/redis --port 6399 > /tmp/opencode/redis_bench_server.log 2>&1 &
+          sleep 5
+
+      - name: Run benchmark
+        run: |
+          python3 -m venv /tmp/bench-venv
+          /tmp/bench-venv/bin/pip install redis
+          /tmp/bench-venv/bin/python benchmark/bench_redis_py.py | tee ./bench_output.txt
+
+      - name: Write benchmark summary
+        run:           cat ./bench_output.txt >> $GITHUB_STEP_SUMMARY
+
+      - name: Upload benchmark results
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-results
+          path: ./bench_output.txt
+
+      - name: Generate coverage report
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lcov
+          lcov --capture --directory . --output-file /tmp/opencode/coverage.info || true
+          lcov --remove /tmp/opencode/coverage.info '/usr/*' '/opt/*' --output-file ./coverage_filtered.info || true
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: code-coverage
+          path: ./coverage_filtered.info

@@ -1,0 +1,22 @@
+name: Lint
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install clang-format
+        run: sudo apt-get update && sudo apt-get install -y clang-format
+
+      - name: Run clang-format check
+        run: |
+          FILES=$(find src tests -type f \( -name "*.cpp" -o -name "*.hpp" \) | tr '\n' ' ')
+          echo "Checking files: $FILES"
+          clang-format --dry-run --Werror $FILES
