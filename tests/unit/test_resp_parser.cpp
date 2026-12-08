@@ -1,7 +1,7 @@
-#include "gtest/gtest.h"
 #include "respParser.hpp"
-#include <vector>
+#include "gtest/gtest.h"
 #include <string>
+#include <vector>
 
 TEST(RespParserTest, SimpleString) {
     std::string result = RESPParser::simple_string("OK");
@@ -16,7 +16,7 @@ TEST(RespParserTest, ErrorString) {
 TEST(RespParserTest, Integer) {
     std::string result = RESPParser::number(42);
     EXPECT_EQ(result, ":42\r\n");
-    
+
     result = RESPParser::number(-1);
     EXPECT_EQ(result, ":-1\r\n");
 }
@@ -24,7 +24,7 @@ TEST(RespParserTest, Integer) {
 TEST(RespParserTest, BulkString) {
     std::string result = RESPParser::bulk_string("hello");
     EXPECT_EQ(result, "$5\r\nhello\r\n");
-    
+
     result = RESPParser::bulk_string("");
     EXPECT_EQ(result, "$0\r\n\r\n");
 }
@@ -43,7 +43,7 @@ TEST(RespParserTest, Array) {
     std::vector<std::string> elements = {"hello", "world"};
     std::string result = RESPParser::array(elements);
     EXPECT_EQ(result, "*2\r\n$5\r\nhello\r\n$5\r\nworld\r\n");
-    
+
     elements = {};
     result = RESPParser::array(elements);
     EXPECT_EQ(result, "*0\r\n");
@@ -81,7 +81,7 @@ TEST(RespParserTest, ParseNullBulkString) {
     std::string input = "$-1\r\n";
     auto result = RESPParser::parse_resp(input);
     ASSERT_EQ(result.size(), 1);
-    EXPECT_EQ(result[0], "");  // Null bulk string returns empty
+    EXPECT_EQ(result[0], ""); // Null bulk string returns empty
 }
 
 TEST(RespParserTest, ParseArray) {
@@ -117,14 +117,15 @@ TEST(RespParserTest, ParseMultiResp) {
 }
 
 TEST(RespParserTest, Stream) {
-    std::vector<std::pair<std::pair<uint64_t, uint64_t>, 
-                          std::deque<std::pair<std::string, std::string>>>> elements;
-    
+    std::vector<
+        std::pair<std::pair<uint64_t, uint64_t>, std::deque<std::pair<std::string, std::string>>>>
+        elements;
+
     std::deque<std::pair<std::string, std::string>> fields;
     fields.push_back({"field1", "value1"});
     fields.push_back({"field2", "value2"});
     elements.push_back({{1, 2}, fields});
-    
+
     std::string result = RESPParser::stream(elements);
     EXPECT_NE(result.find("*1"), std::string::npos);
     EXPECT_NE(result.find("1-2"), std::string::npos);
@@ -133,17 +134,19 @@ TEST(RespParserTest, Stream) {
 }
 
 TEST(RespParserTest, XRead) {
-    std::vector<std::pair<std::string, 
-                          std::vector<std::pair<std::pair<uint64_t, uint64_t>, 
-                                                std::deque<std::pair<std::string, std::string>>>>>> elements;
-    
+    std::vector<std::pair<std::string,
+                          std::vector<std::pair<std::pair<uint64_t, uint64_t>,
+                                                std::deque<std::pair<std::string, std::string>>>>>>
+        elements;
+
     std::deque<std::pair<std::string, std::string>> fields;
     fields.push_back({"f1", "v1"});
-    std::vector<std::pair<std::pair<uint64_t, uint64_t>, 
-                          std::deque<std::pair<std::string, std::string>>>> inner;
+    std::vector<
+        std::pair<std::pair<uint64_t, uint64_t>, std::deque<std::pair<std::string, std::string>>>>
+        inner;
     inner.push_back({{100, 1}, fields});
     elements.push_back({"mystream", inner});
-    
+
     std::string result = RESPParser::xread(elements);
     EXPECT_NE(result.find("*1"), std::string::npos);
     EXPECT_NE(result.find("mystream"), std::string::npos);
@@ -157,27 +160,20 @@ TEST(RespParserTest, Subscribe) {
 
 TEST(RespParserTest, GeoPos) {
     std::vector<std::pair<double, double>> coords = {
-        {1.0, 2.0},
-        {360, 360}  // Invalid
+        {1.0, 2.0}, {360, 360} // Invalid
     };
     std::string result = RESPParser::geopos(coords);
     EXPECT_NE(result.find("*2"), std::string::npos);
-    EXPECT_NE(result.find("*-1"), std::string::npos);  // Invalid returns null array
+    EXPECT_NE(result.find("*-1"), std::string::npos); // Invalid returns null array
 }
 
 TEST(RespParserTest, RoundTrip) {
     // Test encode -> decode round trip for various types
-    std::vector<std::string> test_cases = {
-        "+OK\r\n",
-        "-ERR error\r\n",
-        ":1000\r\n",
-        "$5\r\nhello\r\n",
-        "$-1\r\n",
-        "*2\r\n$5\r\nhello\r\n$5\r\nworld\r\n",
-        "*0\r\n",
-        "*-1\r\n"
-    };
-    
+    std::vector<std::string> test_cases = {"+OK\r\n",   "-ERR error\r\n",
+                                           ":1000\r\n", "$5\r\nhello\r\n",
+                                           "$-1\r\n",   "*2\r\n$5\r\nhello\r\n$5\r\nworld\r\n",
+                                           "*0\r\n",    "*-1\r\n"};
+
     for (const auto& tc : test_cases) {
         EXPECT_NO_THROW({
             auto parsed = RESPParser::parse_resp(tc);
@@ -186,6 +182,7 @@ TEST(RespParserTest, RoundTrip) {
             // For simple strings, errors, integers, bulk strings: should have 1 element
             // For arrays: may have 0+ elements depending on array size
             // For null/empty arrays: correctly returns empty
-        }) << "Failed to parse: " << tc;
+        }) << "Failed to parse: "
+           << tc;
     }
 }

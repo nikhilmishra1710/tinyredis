@@ -1,5 +1,5 @@
-#include "gtest/gtest.h"
 #include "replicationManager.hpp"
+#include "gtest/gtest.h"
 #include <string>
 
 TEST(ReplicationManagerTest, InitialState) {
@@ -38,21 +38,19 @@ TEST(ReplicationManagerTest, CloseConnection) {
 TEST(ReplicationManagerTest, CommandCallback) {
     ReplicationManager repl(6379);
     std::string received;
-    repl.setCommandCallback([&received](std::string& cmd) {
-        received = cmd;
-    });
+    repl.setCommandCallback([&received](std::string& cmd) { received = cmd; });
     // Callback is set, would be invoked on data from master
     // Can't easily test without actual connection
-    EXPECT_TRUE(true);  // Placeholder
+    EXPECT_TRUE(true); // Placeholder
 }
 
 TEST(ReplicationManagerTest, AdvanceHandshakeStates) {
     // Test state transitions
     ReplicationManager repl(6379);
-    
+
     // Initial state
     EXPECT_EQ(repl.getState(), ReplState::DISCONNECTED);
-    
+
     // We can't easily test full handshake without a real master
     // but we can verify the state enum values
     EXPECT_EQ(static_cast<int>(ReplState::DISCONNECTED), 0);

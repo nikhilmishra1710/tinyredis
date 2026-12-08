@@ -1,5 +1,5 @@
-#include "include/logger_macro.hpp"
 #include "include/replicationManager.hpp"
+#include "include/logger_macro.hpp"
 #include "include/respParser.hpp"
 #include "include/utils.hpp"
 #include <arpa/inet.h>
@@ -13,7 +13,7 @@ bool ReplicationManager::connectToMaster(const std::string& host, int port) {
     master.host = host;
     master.port = port;
 
-    struct sockaddr_in master_addr{};
+    struct sockaddr_in master_addr {};
     master_addr.sin_family = AF_INET;
     master_addr.sin_port = htons(port);
     inet_pton(AF_INET, host.c_str(), &master_addr.sin_addr);
@@ -127,7 +127,8 @@ void ReplicationManager::advanceHandshake(const std::string& reply) {
 void ReplicationManager::handleMasterIO() {
     if (master.fd < 0)
         return;
-    while(readFromMaster());
+    while (readFromMaster())
+        ;
 }
 
 void ReplicationManager::closeConnection() {

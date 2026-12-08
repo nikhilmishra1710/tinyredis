@@ -2,12 +2,15 @@
 #include "include/logger_macro.hpp"
 #include <cstdint>
 #include <fstream>
+#include <iostream>
 #include <string>
 #include <vector>
-#include <iostream>
 
 // Simple debug logging for test harness
-#define TEST_LOG_DEBUG(...) do { std::cerr << "[TEST DEBUG] " << __VA_ARGS__ << std::endl; } while(0)
+#define TEST_LOG_DEBUG(...)                                                                        \
+    do {                                                                                           \
+        std::cerr << "[TEST DEBUG] " << __VA_ARGS__ << std::endl;                                  \
+    } while (0)
 
 RedisPersistence::RedisPersistence(const std::string& dir_, const std::string& dbFileName_)
     : dir(dir_), dbFileName(dbFileName_) {
@@ -85,7 +88,7 @@ std::vector<DatasetEntry> RedisPersistence::loadDataset() {
 
             // Next byte is the type opcode (usually 0x00 for string)
             uint8_t type;
-            rdbFile.read((char*)&type, 1);
+            rdbFile.read((char*) &type, 1);
 
             if (type == 0x00) {
                 std::string key = read_length_prefixed_string(rdbFile);
@@ -95,12 +98,14 @@ std::vector<DatasetEntry> RedisPersistence::loadDataset() {
                                      .count();
                 int64_t ttl_ms = static_cast<int64_t>(expire_at) - now_ms;
                 bool expired = ttl_ms <= 0;
-                LOG_INFO("Read key: ", key, " value: ", value, " expire_at: ", std::to_string(expire_at));
+                LOG_INFO("Read key: ", key, " value: ", value,
+                         " expire_at: ", std::to_string(expire_at));
                 if (!expired && current_db == 0) {
                     state.push_back({key, value, ttl_ms});
                 }
             } else {
-                LOG_WARN("Unexpected type after 0x", std::hex, (int) opcode, ": 0x", std::hex, (int) type);
+                LOG_WARN("Unexpected type after 0x", std::hex, (int) opcode, ": 0x", std::hex,
+                         (int) type);
             }
         } else {
             LOG_WARN("Unknown_opcode: ", std::hex, (int) opcode);
@@ -177,8 +182,7 @@ void RedisPersistence::write_length(std::ofstream& file, uint64_t length) {
     }
 }
 
-void RedisPersistence::write_length_prefixed_string(std::ofstream& file,
-                                                    const std::string& value) {
+void RedisPersistence::write_length_prefixed_string(std::ofstream& file, const std::string& value) {
     write_length(file, value.size());
     file.write(value.data(), value.size());
 }

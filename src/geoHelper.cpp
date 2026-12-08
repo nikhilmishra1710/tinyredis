@@ -44,7 +44,7 @@ uint32_t GeoHelper::compact_int64_to_int32(uint64_t v) {
 
 std::pair<double, double>
 GeoHelper::convert_grid_numbers_to_coordinates(uint32_t grid_latitude_number,
-                                                        uint32_t grid_longitude_number) {
+                                               uint32_t grid_longitude_number) {
     // Calculate the grid boundaries
     double grid_latitude_min =
         MIN_LATITUDE + LATITUDE_RANGE * (grid_latitude_number / std::pow(2, 26));
@@ -75,21 +75,22 @@ std::pair<double, double> GeoHelper::decode(uint64_t geo_code) {
     return convert_grid_numbers_to_coordinates(grid_latitude_number, grid_longitude_number);
 }
 
-double GeoHelper::DegreeToRadian(double angle)
-{
-	return M_PI * angle / 180.0;
+double GeoHelper::DegreeToRadian(double angle) {
+    return M_PI * angle / 180.0;
 }
 
-double GeoHelper::HaversineDistance(const std::pair<double, double>& p1, const std::pair<double, double>& p2)
-{
-	double lonRad1 = DegreeToRadian(p1.first);
-	double lonRad2 = DegreeToRadian(p2.first);
-	double latRad1 = DegreeToRadian(p1.second);
-	double latRad2 = DegreeToRadian(p2.second);
+double GeoHelper::HaversineDistance(const std::pair<double, double>& p1,
+                                    const std::pair<double, double>& p2) {
+    double lonRad1 = DegreeToRadian(p1.first);
+    double lonRad2 = DegreeToRadian(p2.first);
+    double latRad1 = DegreeToRadian(p1.second);
+    double latRad2 = DegreeToRadian(p2.second);
 
-	double diffLa = latRad2 - latRad1;
-	double doffLo = lonRad2 - lonRad1;
+    double diffLa = latRad2 - latRad1;
+    double doffLo = lonRad2 - lonRad1;
 
-	double computation = asin(sqrt(sin(diffLa / 2) * sin(diffLa / 2) + cos(latRad1) * cos(latRad2) * sin(doffLo / 2) * sin(doffLo / 2)));
-	return 2 * EarthRadiusKm * computation;
+    double computation =
+        asin(sqrt(sin(diffLa / 2) * sin(diffLa / 2) +
+                  cos(latRad1) * cos(latRad2) * sin(doffLo / 2) * sin(doffLo / 2)));
+    return 2 * EarthRadiusKm * computation;
 }

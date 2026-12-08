@@ -573,7 +573,8 @@ std::vector<std::pair<double, double>> RedisStore::geopos(const std::string& key
     for (const auto& member : members) {
         auto score = zscore(key, member);
         if (score.has_value() && static_cast<uint64_t>(score.value()) == score.value()) {
-            std::pair<double, double> coords = GeoHelper::decode(static_cast<uint64_t>(score.value()));
+            std::pair<double, double> coords =
+                GeoHelper::decode(static_cast<uint64_t>(score.value()));
             response.push_back(coords);
         } else {
             response.push_back({360, 360});
@@ -583,29 +584,32 @@ std::vector<std::pair<double, double>> RedisStore::geopos(const std::string& key
     return response;
 }
 
-double RedisStore::geodist(const std::string& key, const std::string& place1, const std::string& place2) {
+double RedisStore::geodist(const std::string& key, const std::string& place1,
+                           const std::string& place2) {
     std::vector<std::pair<double, double>> coords = geopos(key, {place1, place2});
     double distance = GeoHelper::HaversineDistance(coords[0], coords[1]);
 
     return distance;
 }
 
-std::vector<std::string> RedisStore::geosearch(const std::string& key, double longitude, double latitude, double radius_m) {
+std::vector<std::string> RedisStore::geosearch(const std::string& key, double longitude,
+                                               double latitude, double radius_m) {
     std::vector<std::string> response;
 
     std::shared_ptr<SortedSetValue> entry = std::dynamic_pointer_cast<SortedSetValue>(store[key]);
-    if(!entry) return response;
+    if (!entry)
+        return response;
 
     std::vector<std::string> places;
-    for(const auto &[place, score]: entry->members_score) {
+    for (const auto& [place, score] : entry->members_score) {
         places.push_back(place);
     }
 
     std::vector<std::pair<double, double>> coords = geopos(key, places);
 
-    for(int i=0; i<coords.size(); i++) {
+    for (int i = 0; i < coords.size(); i++) {
         auto distance = GeoHelper::HaversineDistance(coords[i], {longitude, latitude});
-        if (distance <= radius_m ) {
+        if (distance <= radius_m) {
             response.push_back(places[i]);
         }
     }

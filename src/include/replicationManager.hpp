@@ -28,10 +28,11 @@ struct MasterConn {
 };
 
 class ReplicationManager {
-public:
+  public:
     using CommandCallback = std::function<void(std::string&)>;
 
-    ReplicationManager(int port_) : port(port_) {}
+    ReplicationManager(int port_) : port(port_) {
+    }
     bool connectToMaster(const std::string& host, int port);
     bool sendCommand(const std::string& cmd);
     bool readFromMaster();
@@ -40,12 +41,18 @@ public:
 
     void handleMasterIO();
 
-    void setCommandCallback(CommandCallback cb) { onCommand = std::move(cb); }
+    void setCommandCallback(CommandCallback cb) {
+        onCommand = std::move(cb);
+    }
 
-    int getFd() const { return master.fd; }
-    ReplState getState() const { return master.state; }
+    int getFd() const {
+        return master.fd;
+    }
+    ReplState getState() const {
+        return master.state;
+    }
 
-private:
+  private:
     MasterConn master;
     int port;
     CommandCallback onCommand;

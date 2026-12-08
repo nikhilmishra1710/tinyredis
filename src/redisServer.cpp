@@ -217,8 +217,7 @@ void RedisServer::setup_master_server(const std::string& master) {
     std::string host = master.substr(0, space);
     std::string port = master.substr(space + 1);
     auto parsed_port = parse_int32(port);
-    if (!parsed_port.has_value() || parsed_port.value() <= 0 ||
-        parsed_port.value() > 65535) {
+    if (!parsed_port.has_value() || parsed_port.value() <= 0 || parsed_port.value() > 65535) {
         LOG_ERROR("Invalid master port: ", port);
         master_port = {host, -1};
         return;
@@ -238,7 +237,7 @@ void RedisServer::setup_server_socket() {
     int reuse = 1;
     setsockopt(server_fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
 
-    struct sockaddr_in server_addr{};
+    struct sockaddr_in server_addr {};
     server_addr.sin_family = AF_INET;
     server_addr.sin_addr.s_addr = INADDR_ANY;
     server_addr.sin_port = htons(port);
@@ -255,7 +254,7 @@ void RedisServer::setup_server_socket() {
 }
 
 int RedisServer::accept_client() {
-    struct sockaddr_in client_addr{};
+    struct sockaddr_in client_addr {};
     socklen_t addr_len = sizeof(client_addr);
     int client_fd = accept(server_fd, (struct sockaddr*) &client_addr, &addr_len);
     if (client_fd < 0) {
@@ -316,6 +315,11 @@ void RedisServer::process_client_command(int client_fd, const std::string& reque
     }
     if (request_array.empty())
         return;
+
+    std::string upper_cmd = request_array[0];
+    std::transform(upper_cmd.begin(), upper_cmd.end(), upper_cmd.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    request_array[0] = upper_cmd;
 
     if (is_write_command(request_array[0]) && slave_fds.size() > 0) {
         for (const auto [fd, state] : slave_fds) {
@@ -417,8 +421,7 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
                 std::string option = request_array[3];
                 auto ttl = parse_int64(request_array[4]);
                 if (!ttl.has_value() || ttl.value() <= 0) {
-                    response = RESPParser::error_string(
-                        "value is not an integer or out of range");
+                    response = RESPParser::error_string("value is not an integer or out of range");
                     valid = false;
                 } else if (option == "EX") {
                     ttl_ms = std::chrono::milliseconds(ttl.value() * 1000);
@@ -503,8 +506,8 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
             if (!start.has_value() || !end.has_value()) {
                 response = RESPParser::error_string("value is not an integer or out of range");
             } else {
-                response =
-                    RESPParser::array(redisStore.lrange(request_array[1], start.value(), end.value()));
+                response = RESPParser::array(
+                    redisStore.lrange(request_array[1], start.value(), end.value()));
             }
         }
     } else if (request_array[0] == "LLEN") {
@@ -523,8 +526,7 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
             if (request_array.size() == 3) {
                 auto count = parse_int32(request_array[2]);
                 if (!count.has_value() || count.value() < 0) {
-                    response = RESPParser::error_string(
-                        "value is not an integer or out of range");
+                    response = RESPParser::error_string("value is not an integer or out of range");
                     count_valid = false;
                 } else {
                     ele_to_pop = count.value();
@@ -630,12 +632,10 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
             double block_ms = -1;
             bool block_valid = true;
             if (iequals(request_array[idx], "block")) {
-                auto block = idx + 1 < request_array.size()
-                                 ? parse_double(request_array[idx + 1])
-                                 : std::nullopt;
+                auto block = idx + 1 < request_array.size() ? parse_double(request_array[idx + 1])
+                                                            : std::nullopt;
                 if (!block.has_value() || block.value() < 0) {
-                    response = RESPParser::error_string(
-                        "timeout is not a float or out of range");
+                    response = RESPParser::error_string("timeout is not a float or out of range");
                     block_valid = false;
                 } else {
                     block_ms = block.value();
@@ -744,8 +744,8 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
         } else {
             auto num_replicas = parse_int32(request_array[1]);
             auto block_ms = parse_double(request_array[2]);
-            if (!num_replicas.has_value() || num_replicas.value() < 0 ||
-                !block_ms.has_value() || block_ms.value() < 0) {
+            if (!num_replicas.has_value() || num_replicas.value() < 0 || !block_ms.has_value() ||
+                block_ms.value() < 0) {
                 response = RESPParser::error_string("value is not an integer or out of range");
             } else if (num_replicas.value() == 0) {
                 response = RESPParser::number(0);
@@ -920,8 +920,8 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
             if (!longitude.has_value() || !latitude.has_value()) {
                 response = RESPParser::error_string("value is not a valid float");
             } else {
-                int val = redisStore.geoadd(request_array[1], longitude.value(),
-                                            latitude.value(), request_array[4]);
+                int val = redisStore.geoadd(request_array[1], longitude.value(), latitude.value(),
+                                            request_array[4]);
                 if (val >= 0) {
                     response = RESPParser::number(val);
                 } else if (val == -1) {
@@ -966,9 +966,8 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
             if (!longitude.has_value() || !latitude.has_value() || !radius.has_value()) {
                 response = RESPParser::error_string("value is not a valid float");
             } else {
-                std::vector<std::string> places =
-                    redisStore.geosearch(request_array[1], longitude.value(), latitude.value(),
-                                         radius.value() * factor);
+                std::vector<std::string> places = redisStore.geosearch(
+                    request_array[1], longitude.value(), latitude.value(), radius.value() * factor);
                 response = RESPParser::array(places);
             }
         }

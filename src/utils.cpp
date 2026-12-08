@@ -104,7 +104,9 @@ bool send_all(int fd, const std::string& data) {
             fd_set write_fds;
             FD_ZERO(&write_fds);
             FD_SET(fd, &write_fds);
-            struct timeval tv{1, 0};
+            struct timeval tv {
+                1, 0
+            };
             if (select(fd + 1, nullptr, &write_fds, nullptr, &tv) <= 0)
                 return false;
         } else {

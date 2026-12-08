@@ -116,21 +116,21 @@ std::vector<std::string> RESPParser::parse_resp(const std::string& input) {
 std::vector<std::string> RESPParser::parse_value(const std::string& input, size_t& pos) {
     if (pos >= input.size())
         return {};
-    
+
     char type = input[pos];
     switch (type) {
-        case '+': // Simple string
-            return {parse_simple_string(input, pos)};
-        case '-': // Error
-            return {parse_simple_string(input, pos)};
-        case ':': // Integer
-            return {parse_integer(input, pos)};
-        case '$': // Bulk string
-            return {parse_bulk_string(input, pos)};
-        case '*': // Array
-            return parse_array_internal(input, pos);
-        default:
-            throw std::runtime_error("Unknown RESP type: " + std::string(1, type));
+    case '+': // Simple string
+        return {parse_simple_string(input, pos)};
+    case '-': // Error
+        return {parse_simple_string(input, pos)};
+    case ':': // Integer
+        return {parse_integer(input, pos)};
+    case '$': // Bulk string
+        return {parse_bulk_string(input, pos)};
+    case '*': // Array
+        return parse_array_internal(input, pos);
+    default:
+        throw std::runtime_error("Unknown RESP type: " + std::string(1, type));
     }
 }
 
@@ -154,7 +154,7 @@ std::string RESPParser::parse_integer(const std::string& input, size_t& pos) {
     if (end == std::string::npos)
         throw std::runtime_error("Malformed integer");
     std::string result = input.substr(pos, end - pos);
-    
+
     // Validate that result is a valid integer
     if (result.empty()) {
         throw std::runtime_error("Empty integer");
@@ -164,7 +164,8 @@ std::string RESPParser::parse_integer(const std::string& input, size_t& pos) {
     size_t start = 0;
     if (result[0] == '-' || result[0] == '+') {
         start = 1;
-        if (result.size() == 1) valid = false;
+        if (result.size() == 1)
+            valid = false;
     }
     for (size_t i = start; i < result.size(); ++i) {
         if (!std::isdigit(result[i])) {
@@ -175,14 +176,14 @@ std::string RESPParser::parse_integer(const std::string& input, size_t& pos) {
     if (!valid) {
         throw std::runtime_error("Invalid integer format: " + result);
     }
-    
+
     // Check for overflow by attempting to parse
     try {
         std::stoll(result);
     } catch (const std::out_of_range&) {
         throw std::runtime_error("Integer overflow: " + result);
     }
-    
+
     pos = end + 2;
     return result;
 }

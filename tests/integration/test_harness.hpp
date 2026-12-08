@@ -1,24 +1,28 @@
 #pragma once
 
-#include <string>
-#include <vector>
-#include <stdexcept>
-#include <chrono>
-#include <thread>
-#include <sys/socket.h>
-#include <netinet/in.h>
 #include <arpa/inet.h>
-#include <unistd.h>
-#include <fcntl.h>
+#include <atomic>
+#include <chrono>
 #include <cstring>
+#include <fcntl.h>
+#include <iostream>
+#include <mutex>
+#include <netinet/in.h>
 #include <poll.h>
 #include <signal.h>
-#include <atomic>
-#include <mutex>
-#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <sys/socket.h>
+#include <sys/wait.h>
+#include <thread>
+#include <unistd.h>
+#include <vector>
 
 // Simple debug logging for test harness
-#define TEST_LOG_DEBUG(...) do { std::cerr << "[TEST DEBUG] " << __VA_ARGS__ << std::endl; } while(0)
+#define TEST_LOG_DEBUG(...)                                                                        \
+    do {                                                                                           \
+        std::cerr << "[TEST DEBUG] " << __VA_ARGS__ << std::endl;                                  \
+    } while (0)
 
 // Quote an argument for safe inclusion in a `sh -c` command line. Without this,
 // multi-word arguments (e.g. --replicaof "127.0.0.1 6379") are split by the
@@ -49,16 +53,18 @@ inline volatile sig_atomic_t g_tracked_count = 0;
 inline void redis_test_cleanup_handler(int signo) {
     for (int i = 0; i < g_tracked_count && i < MAX_TRACKED_SERVERS; ++i) {
         pid_t pid = g_tracked_pids[i];
-        if (pid > 0) kill(-pid, SIGKILL);
+        if (pid > 0)
+            kill(-pid, SIGKILL);
     }
     _exit(128 + signo);
 }
 
 inline void install_cleanup_handler() {
     static bool installed = false;
-    if (installed) return;
+    if (installed)
+        return;
     installed = true;
-    struct sigaction sa{};
+    struct sigaction sa {};
     sa.sa_handler = redis_test_cleanup_handler;
     sigemptyset(&sa.sa_mask);
     sa.sa_flags = 0;
@@ -76,7 +82,8 @@ inline void track_pid(pid_t pid) {
 
 inline void untrack_pid(pid_t pid) {
     for (int i = 0; i < g_tracked_count && i < MAX_TRACKED_SERVERS; ++i) {
-        if (g_tracked_pids[i] == pid) g_tracked_pids[i] = -1;
+        if (g_tracked_pids[i] == pid)
+            g_tracked_pids[i] = -1;
     }
 }
 
@@ -85,9 +92,9 @@ class RedisServerProcess {
     int port_ = 0;
     std::string base_dir_;
 
-public:
+  public:
     explicit RedisServerProcess(const std::vector<std::string>& args = {},
-                                const std::string& base_dir = "/tmp/redis-test") 
+                                const std::string& base_dir = "/tmp/redis-test")
         : base_dir_(base_dir) {
         // Create unique directory for this test run
         char template_dir[] = "/tmp/redis-test-XXXXXX";
@@ -111,7 +118,7 @@ public:
         if (pid_ == 0) {
             // Child process
             setsid();
-            execl("/bin/sh", "sh", "-c", cmd.c_str(), (char*)nullptr);
+            execl("/bin/sh", "sh", "-c", cmd.c_str(), (char*) nullptr);
             _exit(1);
         } else if (pid_ < 0) {
             throw std::runtime_error("Failed to fork server process");
@@ -142,16 +149,19 @@ public:
         system(cleanup_cmd.c_str());
     }
 
-    int port() const { return port_; }
+    int port() const {
+        return port_;
+    }
 
     bool is_running() const {
-        if (pid_ <= 0) return false;
+        if (pid_ <= 0)
+            return false;
         int status;
         pid_t result = waitpid(pid_, &status, WNOHANG);
         return result == 0;
     }
 
-private:
+  private:
     int find_server_port() {
         // Try to connect to find the port
         // Since we don't know the port, we'll scan a range
@@ -159,20 +169,21 @@ private:
         // For now, use a fixed port and hope it's free
         for (int port = 16379; port < 16479; ++port) {
             int sock = socket(AF_INET, SOCK_STREAM, 0);
-            if (sock < 0) continue;
-            
-            struct sockaddr_in addr{};
+            if (sock < 0)
+                continue;
+
+            struct sockaddr_in addr {};
             addr.sin_family = AF_INET;
             addr.sin_port = htons(port);
             addr.sin_addr.s_addr = inet_addr("127.0.0.1");
-            
+
             // Non-blocking connect with timeout
             fcntl(sock, F_SETFL, O_NONBLOCK);
-            connect(sock, (struct sockaddr*)&addr, sizeof(addr));
-            
+            connect(sock, (struct sockaddr*) &addr, sizeof(addr));
+
             struct pollfd pfd = {sock, POLLOUT, 0};
             int ret = poll(&pfd, 1, 100);
-            
+
             if (ret > 0 && (pfd.revents & POLLOUT)) {
                 int err = 0;
                 socklen_t len = sizeof(err);
@@ -199,16 +210,17 @@ class RedisServerFixedPort {
     int port_;
     std::string base_dir_;
 
-public:
+  public:
     explicit RedisServerFixedPort(int port, const std::vector<std::string>& args = {},
-                                  const std::string& base_dir = "") 
+                                  const std::string& base_dir = "")
         : port_(port) {
         // Serialize server creation to avoid port binding conflicts in parallel tests
         std::lock_guard<std::mutex> lock(get_server_creation_mutex());
-        
+
         char template_dir[] = "/tmp/redis-test-XXXXXX";
         char* dir = mkdtemp(template_dir);
-        if (!dir) throw std::runtime_error("Failed to create temp directory");
+        if (!dir)
+            throw std::runtime_error("Failed to create temp directory");
         base_dir_ = dir;
 
         std::string cmd = "./build/redis --port " + std::to_string(port);
@@ -225,7 +237,7 @@ public:
         pid_ = fork();
         if (pid_ == 0) {
             setsid();
-            execl("/bin/sh", "sh", "-c", cmd.c_str(), (char*)nullptr);
+            execl("/bin/sh", "sh", "-c", cmd.c_str(), (char*) nullptr);
             _exit(1);
         } else if (pid_ < 0) {
             throw std::runtime_error("Failed to fork");
@@ -246,8 +258,10 @@ public:
         }
         // Give server a moment to fully initialize
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        TEST_LOG_DEBUG("Test server started on port " + std::to_string(port_) + " with pid " + std::to_string(pid_));
-        TEST_LOG_DEBUG("Server command: ./build/redis --port " + std::to_string(port_) + " --dir " + base_dir_ + " --dbfilename test_" + std::to_string(port_) + ".rdb");
+        TEST_LOG_DEBUG("Test server started on port " + std::to_string(port_) + " with pid " +
+                       std::to_string(pid_));
+        TEST_LOG_DEBUG("Server command: ./build/redis --port " + std::to_string(port_) + " --dir " +
+                       base_dir_ + " --dbfilename test_" + std::to_string(port_) + ".rdb");
     }
 
     ~RedisServerFixedPort() {
@@ -269,26 +283,29 @@ public:
         system(cleanup_cmd.c_str());
     }
 
-    int port() const { return port_; }
+    int port() const {
+        return port_;
+    }
 
     bool is_running() const {
-        if (pid_ <= 0) return false;
+        if (pid_ <= 0)
+            return false;
         int status;
         pid_t result = waitpid(pid_, &status, WNOHANG);
         return result == 0;
     }
 
-private:
+  private:
     void wait_for_ready() {
         TEST_LOG_DEBUG("Waiting for server on port " + std::to_string(port_));
         for (int i = 0; i < 100; ++i) {
             int sock = socket(AF_INET, SOCK_STREAM, 0);
             if (sock >= 0) {
-                struct sockaddr_in addr{};
+                struct sockaddr_in addr {};
                 addr.sin_family = AF_INET;
                 addr.sin_port = htons(port_);
                 addr.sin_addr.s_addr = inet_addr("127.0.0.1");
-                if (connect(sock, (struct sockaddr*)&addr, sizeof(addr)) == 0) {
+                if (connect(sock, (struct sockaddr*) &addr, sizeof(addr)) == 0) {
                     close(sock);
                     TEST_LOG_DEBUG("Server ready on port " + std::to_string(port_));
                     return;
@@ -305,14 +322,15 @@ class RespClient {
     int sock_ = -1;
     std::string recv_buffer_;
 
-public:
+  public:
     explicit RespClient(const std::string& host, int port) {
         // Retry connection a few times to handle temporary server unavailability
         for (int attempt = 0; attempt < 5; ++attempt) {
             sock_ = socket(AF_INET, SOCK_STREAM, 0);
-            if (sock_ < 0) throw std::runtime_error("Failed to create socket");
+            if (sock_ < 0)
+                throw std::runtime_error("Failed to create socket");
 
-            struct sockaddr_in addr{};
+            struct sockaddr_in addr {};
             addr.sin_family = AF_INET;
             addr.sin_port = htons(port);
             if (inet_pton(AF_INET, host.c_str(), &addr.sin_addr) <= 0) {
@@ -320,7 +338,7 @@ public:
                 throw std::runtime_error("Invalid address");
             }
 
-            if (connect(sock_, (struct sockaddr*)&addr, sizeof(addr)) == 0) {
+            if (connect(sock_, (struct sockaddr*) &addr, sizeof(addr)) == 0) {
                 // Set non-blocking for recv with timeout
                 fcntl(sock_, F_SETFL, O_NONBLOCK);
                 return;
@@ -334,7 +352,8 @@ public:
     }
 
     ~RespClient() {
-        if (sock_ >= 0) close(sock_);
+        if (sock_ >= 0)
+            close(sock_);
     }
 
     // Send raw RESP command and return parsed response
@@ -366,7 +385,7 @@ public:
         if (::send(sock_, all_resp.c_str(), all_resp.size(), 0) < 0) {
             throw std::runtime_error("Pipeline send failed");
         }
-        
+
         std::vector<std::string> responses;
         std::string pipeline_buffer;
         for (size_t i = 0; i < cmds.size(); ++i) {
@@ -376,9 +395,11 @@ public:
     }
 
     // Get raw socket for advanced usage
-    int fd() const { return sock_; }
+    int fd() const {
+        return sock_;
+    }
 
-private:
+  private:
     std::string recv_response(int timeout_ms, std::string& buffer) {
         auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
         std::string response;
@@ -399,14 +420,17 @@ private:
             // Wait for data
             struct pollfd pfd = {sock_, POLLIN, 0};
             int ret = poll(&pfd, 1, 100);
-            if (ret < 0) throw std::runtime_error("Poll failed");
-            if (ret == 0) continue;
+            if (ret < 0)
+                throw std::runtime_error("Poll failed");
+            if (ret == 0)
+                continue;
 
             // Read data
             char buf[4096];
             ssize_t n = recv(sock_, buf, sizeof(buf), 0);
             if (n <= 0) {
-                if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) continue;
+                if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
+                    continue;
                 throw std::runtime_error("Connection closed or error");
             }
             buffer.append(buf, n);
@@ -419,9 +443,11 @@ private:
     }
 
     bool try_parse_response(std::string& response, std::string& value) {
-        if (response.empty()) return false;
+        if (response.empty())
+            return false;
         size_t pos = 0;
-        if (!parse_value(response, pos)) return false;
+        if (!parse_value(response, pos))
+            return false;
         value = response.substr(0, pos);
         response.erase(0, pos);
         return true;
@@ -431,21 +457,22 @@ private:
     // The cursor is shared across array elements so parsing never restarts
     // from the beginning of the buffer (which would recurse forever).
     bool parse_value(const std::string& s, size_t& pos) {
-        if (pos >= s.size()) return false;
+        if (pos >= s.size())
+            return false;
         char type = s[pos];
         try {
             switch (type) {
-                case '+': // Simple string
-                case '-': // Error
-                    return parse_simple_string(s, pos);
-                case ':': // Integer
-                    return parse_integer(s, pos);
-                case '$': // Bulk string
-                    return parse_bulk_string(s, pos);
-                case '*': // Array
-                    return parse_array(s, pos);
-                default:
-                    return false;
+            case '+': // Simple string
+            case '-': // Error
+                return parse_simple_string(s, pos);
+            case ':': // Integer
+                return parse_integer(s, pos);
+            case '$': // Bulk string
+                return parse_bulk_string(s, pos);
+            case '*': // Array
+                return parse_array(s, pos);
+            default:
+                return false;
             }
         } catch (...) {
             return false;
@@ -454,7 +481,8 @@ private:
 
     bool parse_simple_string(const std::string& s, size_t& pos) {
         size_t end = s.find("\r\n", pos);
-        if (end == std::string::npos) return false;
+        if (end == std::string::npos)
+            return false;
         pos = end + 2;
         return true;
     }
@@ -464,37 +492,44 @@ private:
     }
 
     bool parse_bulk_string(const std::string& s, size_t& pos) {
-        if (s[pos] != '$') return false;
+        if (s[pos] != '$')
+            return false;
         size_t end = s.find("\r\n", pos + 1);
-        if (end == std::string::npos) return false;
-        
+        if (end == std::string::npos)
+            return false;
+
         long len = std::stol(s.substr(pos + 1, end - pos - 1));
         if (len == -1) { // Null bulk string
             pos = end + 2;
             return true;
         }
-        
+
         size_t data_start = end + 2;
-        if (data_start + len + 2 > s.size()) return false;
-        if (s.substr(data_start + len, 2) != "\r\n") return false;
+        if (data_start + len + 2 > s.size())
+            return false;
+        if (s.substr(data_start + len, 2) != "\r\n")
+            return false;
         pos = data_start + len + 2;
         return true;
     }
 
     bool parse_array(const std::string& s, size_t& pos) {
-        if (s[pos] != '*') return false;
+        if (s[pos] != '*')
+            return false;
         size_t end = s.find("\r\n", pos + 1);
-        if (end == std::string::npos) return false;
-        
+        if (end == std::string::npos)
+            return false;
+
         long count = std::stol(s.substr(pos + 1, end - pos - 1));
         if (count == -1) { // Null array
             pos = end + 2;
             return true;
         }
-        
+
         pos = end + 2;
         for (long i = 0; i < count; ++i) {
-            if (!parse_value(s, pos)) return false;
+            if (!parse_value(s, pos))
+                return false;
         }
         return true;
     }
