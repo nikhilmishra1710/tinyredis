@@ -48,9 +48,9 @@ jobs:
       - name: Generate coverage report
         if: always()
         run: |
-          lcov --capture --directory . --output-file ./coverage.info || true
-          lcov --remove ./coverage.info '/usr/*' '/opt/*' --output-file ./coverage_filtered.info || true
-          genhtml ./coverage_filtered.info --output-directory ./coverage_html || true
+          lcov --capture --directory . --output-file ./coverage.info --rc geninfo_unexecuted_blocks=1 --ignore-errors inconsistent || true
+          lcov --remove ./coverage.info '/usr/*' '/opt/*' --output-file ./coverage_filtered.info --ignore-errors inconsistent || true
+          genhtml ./coverage_filtered.info --output-directory ./coverage_html --ignore-errors source || true
 
       - name: Upload coverage report
         uses: actions/upload-artifact@v4
