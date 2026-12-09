@@ -27,7 +27,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake g++ git python3 python3-pip lcov linux-tools-common linux-tools-generic linux-tools-$(uname -r)
-          pip3 install gcovr
 
       - name: Install vcpkg
         if: steps.cache-vcpkg.outputs.cache-hit != 'true'
@@ -69,15 +68,17 @@ jobs:
         run: |
           redis-benchmark -p 6399 -c 50 -n 100000 -t set,get -q | tee ./bench_output.txt
 
-      - name: Run perf profiling
+      - name: Run perf profiling (optional)
         if: always()
         run: |
           PID=$(cat ./redis_server.pid)
-          perf record -g -p $PID -- sleep 30 &
-          PERF_PID=$!
-          redis-benchmark -p 6399 -c 50 -n 100000 -t set,get -q
-          wait $PERF_PID
-          perf script | flamegraph.pl > ./flamegraph.svg || true
+          # GitHub Actions lacks CAP_PERFMON; skip perf if not available
+          if perf record -g -p $PID -- sleep 10 2>/dev/null; then
+            redis-benchmark -p 6399 -c 50 -n 100000 -t set,get -q
+            perf script | flamegraph.pl > ./flamegraph.svg || true
+          else
+            echo "perf not available (missing CAP_PERFMON), skipping profiling"
+          fi
 
       - name: Run python benchmark (supplementary)
         run: |
@@ -111,7 +112,7 @@ jobs:
         run: |
           lcov --capture --directory . --output-file ./coverage.info || true
           lcov --remove ./coverage.info '/usr/*' '/opt/*' --output-file ./coverage_filtered.info || true
-          gcovr -r . --html --html-details -o ./coverage.html || true
+          genhtml ./coverage_filtered.info --output-directory ./coverage_html || true
 
       - name: Upload coverage report
         uses: actions/upload-artifact@v4
@@ -119,7 +120,7 @@ jobs:
           name: code-coverage
           path: |
             ./coverage_filtered.info
-            ./coverage.html
+            ./coverage_html
 
       - name: Stop redis server
         if: always()
