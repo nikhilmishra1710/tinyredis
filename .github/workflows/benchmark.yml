@@ -2,39 +2,81 @@ name: Benchmark
 
 on:
   workflow_dispatch:
+  push:
+    branches: [ main ]
+  pull_request:
 
 jobs:
   benchmark:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Cache vcpkg
+        uses: actions/cache@v4
+        with:
+          path: /opt/vcpkg
+          key: vcpkg-${{ runner.os }}-${{ hashFiles('**/vcpkg.json', '**/vcpkg-configuration.json') }}
+          restore-keys: |
+            vcpkg-${{ runner.os }}-
 
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake g++ git python3
-          git clone --depth 1 https://github.com/microsoft/vcpkg.git /opt/vcpkg
-          sudo /opt/vcpkg/bootstrap-vcpkg.sh -disableMetrics
+          sudo apt-get install -y cmake g++ git python3 lcov linux-tools-common linux-tools-generic linux-tools-$(uname -r)
 
-      - name: Configure
-        run: cmake -B build -S . -DCMAKE_TOOLCHAIN_FILE=/opt/vcpkg/scripts/buildsystems/vcpkg.cmake
+      - name: Install flamegraph tools
+        run: |
+          git clone --depth 1 https://github.com/brendangregg/FlameGraph /opt/FlameGraph
+          echo "/opt/FlameGraph" >> $GITHUB_PATH
+
+      - name: Install redis-benchmark
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y redis-tools
+
+      - name: Configure with coverage
+        run: cmake -B build -S . -DCMAKE_TOOLCHAIN_FILE=/opt/vcpkg/scripts/buildsystems/vcpkg.cmake -DENABLE_COVERAGE=ON
 
       - name: Build
         run: cmake --build ./build -j$(nproc)
 
-      - name: Start redis server
+      - name: Start redis server (WARN log level)
         run: |
-          ./build/redis --port 6399 > /tmp/opencode/redis_bench_server.log 2>&1 &
+          ./build/redis --port 6399 --log-level WARN > ./redis_bench_server.log 2>&1 &
+          echo $! > ./redis_server.pid
           sleep 5
 
-      - name: Run benchmark
+      - name: Run redis-benchmark (primary)
+        id: redis_bench
+        run: |
+          redis-benchmark -p 6399 -c 50 -n 100000 -t set,get -q | tee ./bench_output.txt
+
+      - name: Run perf profiling
+        if: always()
+        run: |
+          PID=$(cat ./redis_server.pid)
+          perf record -g -p $PID -- sleep 30 &
+          PERF_PID=$!
+          redis-benchmark -p 6399 -c 50 -n 100000 -t set,get -q
+          wait $PERF_PID
+          perf script | flamegraph.pl > ./flamegraph.svg || true
+
+      - name: Run python benchmark (supplementary)
         run: |
           python3 -m venv /tmp/bench-venv
           /tmp/bench-venv/bin/pip install redis
-          /tmp/bench-venv/bin/python benchmark/bench_redis_py.py | tee ./bench_output.txt
+          /tmp/bench-venv/bin/python benchmark/bench_redis_py.py | tee -a ./bench_output.txt
 
       - name: Write benchmark summary
-        run:           cat ./bench_output.txt >> $GITHUB_STEP_SUMMARY
+        run: |
+          echo "## Benchmark Results" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          cat ./bench_output.txt >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
 
       - name: Upload benchmark results
         uses: actions/upload-artifact@v4
@@ -42,15 +84,31 @@ jobs:
           name: benchmark-results
           path: ./bench_output.txt
 
+      - name: Upload flamegraph
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flamegraph
+          path: ./flamegraph.svg
+
       - name: Generate coverage report
+        if: always()
         run: |
-          sudo apt-get update
-          sudo apt-get install -y lcov
-          lcov --capture --directory . --output-file /tmp/opencode/coverage.info || true
-          lcov --remove /tmp/opencode/coverage.info '/usr/*' '/opt/*' --output-file ./coverage_filtered.info || true
+          lcov --capture --directory . --output-file ./coverage.info || true
+          lcov --remove ./coverage.info '/usr/*' '/opt/*' --output-file ./coverage_filtered.info || true
+          gcovr -r . --html --html-details -o ./coverage.html || true
 
       - name: Upload coverage report
         uses: actions/upload-artifact@v4
         with:
           name: code-coverage
-          path: ./coverage_filtered.info
+          path: |
+            ./coverage_filtered.info
+            ./coverage.html
+
+      - name: Stop redis server
+        if: always()
+        run: |
+          if [ -f ./redis_server.pid ]; then
+            kill $(cat ./redis_server.pid) 2>/dev/null || true
+          fi
