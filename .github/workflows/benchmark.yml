@@ -26,7 +26,8 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake g++ git python3 lcov linux-tools-common linux-tools-generic linux-tools-$(uname -r)
+          sudo apt-get install -y cmake g++ git python3 python3-pip lcov linux-tools-common linux-tools-generic linux-tools-$(uname -r)
+          pip3 install gcovr
 
       - name: Install vcpkg
         if: steps.cache-vcpkg.outputs.cache-hit != 'true'
@@ -54,7 +55,14 @@ jobs:
         run: |
           ./build/redis --port 6399 --log-level WARN > ./redis_bench_server.log 2>&1 &
           echo $! > ./redis_server.pid
-          sleep 5
+          sleep 3
+          # Verify server started
+          if ! kill -0 $(cat ./redis_server.pid) 2>/dev/null; then
+            echo "Server failed to start"
+            cat ./redis_bench_server.log
+            exit 1
+          fi
+          redis-cli -p 6399 ping || exit 1
 
       - name: Run redis-benchmark (primary)
         id: redis_bench
