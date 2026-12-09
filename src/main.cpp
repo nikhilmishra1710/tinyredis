@@ -51,10 +51,14 @@ int main(int argc, char* argv[]) {
                 return 1;
             }
             std::string level = argv[i + 1];
-            if (level == "DEBUG") log_level = LogLevel::DEBUG;
-            else if (level == "INFO") log_level = LogLevel::INFO;
-            else if (level == "WARN") log_level = LogLevel::WARN;
-            else if (level == "ERROR") log_level = LogLevel::ERROR;
+            if (level == "DEBUG")
+                log_level = LogLevel::DEBUG;
+            else if (level == "INFO")
+                log_level = LogLevel::INFO;
+            else if (level == "WARN")
+                log_level = LogLevel::WARN;
+            else if (level == "ERROR")
+                log_level = LogLevel::ERROR;
             else {
                 LOG_ERROR("Invalid log level: " + level);
                 return 1;

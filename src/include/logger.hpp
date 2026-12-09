@@ -20,6 +20,10 @@ class Logger {
         log_level = level;
     }
 
+    bool enabled(LogLevel l) {
+        return l >= log_level;
+    }
+
     void set_log_file(const std::string& filename) {
         std::lock_guard<std::mutex> lock(mutex_);
         if (file_stream.is_open())
