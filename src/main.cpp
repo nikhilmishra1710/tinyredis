@@ -1,3 +1,4 @@
+#include "include/logger.hpp"
 #include "include/logger_macro.hpp"
 #include "include/pubSubManager.hpp"
 #include "include/redisPersistence.hpp"
@@ -7,7 +8,7 @@
 #include "include/utils.hpp"
 
 int main(int argc, char* argv[]) {
-    LOG_DEBUG("Starting Redis Server");
+    LogLevel log_level = LogLevel::DEBUG;
     int port = 6379;
     std::string master;
     std::string dir = "/tmp/redis-data";
@@ -44,8 +45,25 @@ int main(int argc, char* argv[]) {
             }
             dbFileName = std::string(argv[i + 1]);
             i++;
+        } else if (arg == "--log-level") {
+            if (!has_value) {
+                LOG_ERROR("--log-level requires a value");
+                return 1;
+            }
+            std::string level = argv[i + 1];
+            if (level == "DEBUG") log_level = LogLevel::DEBUG;
+            else if (level == "INFO") log_level = LogLevel::INFO;
+            else if (level == "WARN") log_level = LogLevel::WARN;
+            else if (level == "ERROR") log_level = LogLevel::ERROR;
+            else {
+                LOG_ERROR("Invalid log level: " + level);
+                return 1;
+            }
+            i++;
         }
     }
+    Logger::instance().set_level(log_level);
+    LOG_DEBUG("Starting Redis Server");
     RedisStore store;
     RedisPersistence persist(dir, dbFileName);
     ReplicationManager repl(port);

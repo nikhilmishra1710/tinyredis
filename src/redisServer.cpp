@@ -783,11 +783,19 @@ std::string RedisServer::execute_command(int client_fd, std::vector<std::string>
         if (request_array.size() < 3) {
             response = RESPParser::error_string("Wrong number of arguments for the command");
         } else {
-            if (request_array[1] == "GET") {
-                if (request_array[2] == "dir") {
+            std::string upper_sub = request_array[1];
+            std::transform(upper_sub.begin(), upper_sub.end(), upper_sub.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+            std::string upper_param = request_array[2];
+            std::transform(upper_param.begin(), upper_param.end(), upper_param.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+            if (upper_sub == "GET") {
+                if (upper_param == "DIR") {
                     response = RESPParser::array({"dir", persist.getDir()});
-                } else if (request_array[2] == "dbfilename") {
+                } else if (upper_param == "DBFILENAME") {
                     response = RESPParser::array({"dbfilename", persist.getDbFileName()});
+                } else {
+                    response = "*0\r\n";
                 }
             }
         }
