@@ -33,8 +33,8 @@ jobs:
           git clone --depth 1 https://github.com/microsoft/vcpkg.git /opt/vcpkg
           sudo /opt/vcpkg/bootstrap-vcpkg.sh -disableMetrics
 
-      - name: Configure
-        run: cmake -B build -S . -DCMAKE_TOOLCHAIN_FILE=/opt/vcpkg/scripts/buildsystems/vcpkg.cmake
+      - name: Configure with coverage
+        run: cmake -B build -S . -DCMAKE_TOOLCHAIN_FILE=/opt/vcpkg/scripts/buildsystems/vcpkg.cmake -DENABLE_COVERAGE=ON
 
       - name: Build
         run: cmake --build ./build -j$(nproc)
@@ -44,3 +44,18 @@ jobs:
 
       - name: Run integration tests
         run: ./build/tests/integration_tests
+
+      - name: Generate coverage report
+        if: always()
+        run: |
+          lcov --capture --directory . --output-file ./coverage.info || true
+          lcov --remove ./coverage.info '/usr/*' '/opt/*' --output-file ./coverage_filtered.info || true
+          genhtml ./coverage_filtered.info --output-directory ./coverage_html || true
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: code-coverage
+          path: |
+            ./coverage_filtered.info
+            ./coverage_html
